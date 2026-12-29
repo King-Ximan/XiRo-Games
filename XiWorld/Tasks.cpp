@@ -66,9 +66,18 @@ namespace XiWorld
         case VoiceCommand::Undo:          return L"Undone.";
         case VoiceCommand::DeletePart:    return L"Removed.";
         case VoiceCommand::CalibrateHands:return L"Hold your hands still for a moment.";
+        case VoiceCommand::OpenTheater:   return L"Lights down. Enjoy the show.";
+        case VoiceCommand::PauseVideo:    return L"Paused.";
+        case VoiceCommand::PlayVideo:     return L"Rolling.";
+        case VoiceCommand::NextVideo:     return L"Next one.";
+        case VoiceCommand::PreviousVideo: return L"The one before.";
+        case VoiceCommand::ImmersiveView: return L"All around us.";
+        case VoiceCommand::ScreenView:    return L"On the big screen.";
+        case VoiceCommand::NextFormat:    return L"Trying another format.";
+        case VoiceCommand::CloseTheater:  return L"Theater closed.";
         case VoiceCommand::CancelTask:    return L"Okay, cancelled.";
         case VoiceCommand::Help:          return L"I can go to the store, get you a fruit, hit the targets, tag the deer, "
-                                                 L"chop a tree, or build the city in Xi World. Say stop to cancel.";
+                                                 L"chop a tree, build the city in Xi World, or open the theater. Say stop to cancel.";
         case VoiceCommand::Hello:         return L"Hi! XiRo here, ready when you are.";
         case VoiceCommand::ThankYou:      return L"Any time.";
         default:                          return L"";

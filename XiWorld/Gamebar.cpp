@@ -21,6 +21,7 @@ namespace
         bool browser = false;    // opens the web browser (1.32)
         bool reset = false;      // asks to reset Xi World (1.34)
         bool quests = false;     // opens the quest list (1.41)
+        bool theatre = false;    // opens the theatre (1.41.4)
     };
 
     // Lantern, Redline and Sentinel are games of their own: each installs with its own tile and opens
@@ -29,6 +30,7 @@ namespace
     {
         { L"Xi World", L"The holographic street, XiRo and the city.", nullptr },
         { L"Quests", L"Nine quests as yourself: emblems, riddles, courier, guardian, treasure, quiz, fishing, relics, gauntlet.", nullptr, false, false, false, true },
+        { L"Theatre", L"Your videos on an extra-large screen wall, or all around you (180 and 360). Say \"theater\".", nullptr, false, false, false, false, true },
         { L"XiRo: Lantern Over Victoria", L"First-person story. Hong Kong, 2187, inside the holographic Command Table.", L"xiro-lantern:" },
         { L"XiRo: Redline", L"Racing: bike, street car or hover racer on three tracks.", L"xiro-redline:" },
         { L"XiRo: Sentinel", L"First-person shooter: XiRo guards Xi World at night.", L"xiro-sentinel:" },
@@ -61,7 +63,7 @@ namespace XiWorld
 
     winrt::fire_and_forget Renderer::CheckGamebarInstalled()
     {
-        for (int i = 0; i < GameCount && i < 8; ++i)
+        for (int i = 0; i < GameCount && i < 12; ++i)
         {
             m_gamebarInstalled[i] = Games[i].uri == nullptr ? 1 : 0;
             if (!Games[i].uri) continue;
@@ -83,6 +85,7 @@ namespace XiWorld
         XiCrash::Event("Gamebar: entry %d chosen.", index);
         if (Games[index].settings) { OpenSettings(); co_return; }
         if (Games[index].quests) { CloseGamebar(); OpenQuestPanel(); co_return; }
+        if (Games[index].theatre) { CloseGamebar(); OpenTheater(); co_return; }
         if (Games[index].browser) { CloseGamebar(); OpenBrowser(L""); co_return; }
         if (Games[index].reset) { AskResetWorld(); co_return; }
         if (!Games[index].uri) { CloseGamebar(); co_return; }
@@ -154,7 +157,7 @@ namespace XiWorld
             if (!clean && rowH >= 84.0f)
                 m_d2dContext->DrawText(Games[i].blurb, static_cast<UINT32>(wcslen(Games[i].blurb)), m_textFormat.get(),
                     D2D1::RectF(x + 34, ey + 40, x + pw - 34, ey + 90), m_textBrush.get());
-            if (Games[i].uri && i < 8 && m_gamebarInstalled[i] == 2)
+            if (Games[i].uri && i < 12 && m_gamebarInstalled[i] == 2)
             {
                 const wchar_t* tag = L"not installed";
                 m_d2dContext->DrawText(tag, static_cast<UINT32>(wcslen(tag)), m_textFormat.get(),

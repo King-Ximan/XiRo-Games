@@ -18,6 +18,8 @@ namespace XiWorld
         ResetWorld, ConfirmYes, ConfirmNo,   // XiWorld 1.34: reset Xi World (asks first)
         // Editing what you placed in Xi World
         Undo, DeletePart, SelectThat, SelectNext, SelectPrevious, SelectNone,
+        // The theatre (videos on an extra-large screen wall, or all around you)
+        OpenTheater, PauseVideo, PlayVideo, NextVideo, PreviousVideo, ImmersiveView, ScreenView, NextFormat, CloseTheater,
         // Talking with XiRo
         CancelTask, Help, Hello, ThankYou,
         // Tasks XiRo carries out by itself

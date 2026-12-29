@@ -96,6 +96,7 @@
     <ClInclude Include="..\XiWorld\Renderer.h" />
     <ClInclude Include="..\XiWorld\Audio.h" />
     <ClInclude Include="..\XiWorld\VoiceCommands.h" />
+    <ClInclude Include="..\XiWorld\Theater.h" />
     <ClInclude Include="..\XiWorld\Speech.h" />
     <ClInclude Include="..\XiWorld\KeyboardMouse.h" />
     <ClInclude Include="..\XiWorld\XrHeadset.h" />
@@ -122,6 +123,8 @@
     <ClCompile Include="..\XiWorld\Graphics.cpp" />
     <ClCompile Include="..\XiWorld\Gamebar.cpp" />
     <ClCompile Include="..\XiWorld\Keyboard.cpp" />
+    <ClCompile Include="..\XiWorld\Theater.cpp" />
+    <ClCompile Include="..\XiWorld\TheatreWorld.cpp" />
     <ClCompile Include="..\XiWorld\ControlsCard.cpp" />
     <ClCompile Include="..\XiWorld\KeyboardMouse.cpp" />
     <ClCompile Include="..\XiWorld\XrHeadset.cpp" />

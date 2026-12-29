@@ -5,6 +5,7 @@
 
 #include "Audio.h"
 #include "VoiceCommands.h"
+#include "Theater.h"
 #include "Speech.h"
 #include "KeyboardMouse.h"
 #include "XrHeadset.h"
@@ -488,6 +489,16 @@ namespace XiWorld
         void SetSword(bool on);
 
         void UpdateKeyboard();   // a real keyboard on a PC (Keyboard.cpp)
+        // The theatre (TheatreWorld.cpp): videos on an extra-large screen wall, or all around you.
+        void OpenTheater();
+        void CloseTheater();
+        void HandleTheaterVoice(VoiceCommand command);
+        void UpdateTheaterInput(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous, float dt);
+        void UpdateTheater(float dt);
+        void TheaterCamera();
+        void CreateScreenQuad();
+        void DrawTheatre(float eye);
+        void DrawTheaterHud();
 
         // XiRo talks back and carries out tasks (Tasks.cpp).
         void Say(std::wstring const& text);
@@ -786,6 +797,9 @@ namespace XiWorld
         wchar_t m_scoreLabel[128]{};
 
         bool  m_voiceMuted = false;
+        Theater m_theater;                // the theatre (TheatreWorld.cpp)
+        float m_theaterYaw = 0.0f, m_theaterPitch = 0.06f;
+        winrt::com_ptr<ID3D11Buffer> m_screenVB, m_screenIB;   // the theatre's screen
         XrHeadset m_xr;                   // 1.31: OpenXR headset on a PC
         bool  m_xrPass = false;           // drawing an eye for the headset now
         // 1.37: VR hand controllers (VrHands.cpp).
@@ -876,7 +890,7 @@ namespace XiWorld
         bool  m_resetConfirm = false;      // "Reset XiWorld?" is showing
         float m_resetConfirmTime = 0.0f;   // it closes by itself (no reset) when this runs out       // after a delete: D-pad left undoes it for a few seconds
         DirectX::XMFLOAT4X4 m_promptViewProj{};   // the first eye's view, for placing the Delete prompt
-        int   m_gamebarInstalled[8]{};        // 0 unknown, 1 available, 2 not installed
+        int   m_gamebarInstalled[12]{};        // 0 unknown, 1 available, 2 not installed
         std::wstring m_gamebarStatus;
         float m_viewHeld = 0.0f;
         bool  m_viewBlock = false;

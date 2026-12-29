@@ -540,6 +540,7 @@ namespace XiWorld
             check_hresult(m_device->CreateShaderResourceView(tex.get(), nullptr, m_whiteTexture.put()));
         }
 
+        m_theater.CreateDeviceResources(m_device.get());
         CreateGraphicsResources();
         LoadRobot();
         LoadSword();
@@ -794,7 +795,7 @@ namespace XiWorld
         m_robotVB = nullptr; m_robotIB = nullptr; m_robotTexture = nullptr;
         m_swordVB = nullptr; m_swordIB = nullptr;
         m_textBrush = nullptr; m_accentBrush = nullptr; m_panelBrush = nullptr; m_lockBrush = nullptr; m_goldBrush = nullptr;
-        m_avatarTex = nullptr; m_avatarQuadVB = nullptr; m_avatarQuadIB = nullptr; m_avatarTexFor.clear(); m_avatarTexDevice = nullptr;
+        m_avatarTex = nullptr; m_avatarQuadVB = nullptr; m_avatarQuadIB = nullptr; m_screenVB = nullptr; m_screenIB = nullptr; m_avatarTexFor.clear(); m_avatarTexDevice = nullptr;
         m_starVB = nullptr; m_starIB = nullptr;
         m_d2dContext = nullptr; m_d2dDevice = nullptr;
         if (m_context) m_context->ClearState();
@@ -1456,6 +1457,16 @@ namespace XiWorld
                 return;
             }
 
+            // The theatre takes the controller while it's open.
+            if (m_theater.IsOpen())
+            {
+                UpdateTheaterInput(r, m_prevButtons, dt);
+                m_prevButtons = r.Buttons;
+                m_prevLT = r.LeftTrigger;
+                m_prevRT = r.RightTrigger;
+                UpdatePlayer(dt, 0.0f, 0.0f, false);
+                return;
+            }
             if (m_cityMenu)
             {
                 // The city menu has the buttons; the sticks still walk XiRo and look around.
@@ -1884,6 +1895,7 @@ namespace XiWorld
 
     void Renderer::UpdateCamera()
     {
+        if (m_theater.IsOpen()) { TheaterCamera(); return; }
         float sinY = std::sin(m_yaw), cosY = std::cos(m_yaw);
         float viewPitch = m_thirdPerson ? m_pitch : std::max(-1.45f, m_pitch - FirstPersonDip());   // first person: a kick tips the view down
         float cosP = std::cos(viewPitch), sinP = std::sin(viewPitch);
@@ -1913,11 +1925,13 @@ namespace XiWorld
         {
             // While XiRo talks (and just after), the mic hears XiRo's own voice: only "stop" and
             // "cancel" get through then.
-            bool urgent = cmd == VoiceCommand::Stop || cmd == VoiceCommand::CancelTask;
+            bool urgent = cmd == VoiceCommand::Stop || cmd == VoiceCommand::CancelTask ||
+                          cmd == VoiceCommand::PauseVideo || cmd == VoiceCommand::CloseTheater;
             if (m_xiroVoice.Busy() && !urgent) continue;
             if (cmd == VoiceCommand::Unrecognized)
             {
-                if (m_unknownCooldown <= 0.0f)
+                bool videoPlaying = m_theater.IsOpen() && m_theater.Playing();
+                if (m_unknownCooldown <= 0.0f && !videoPlaying)
                 {
                     Say(L"Sorry, I didn't catch that. Ask me what I can do.");
                     m_unknownCooldown = 10.0f;
@@ -1962,6 +1976,13 @@ namespace XiWorld
             if (cmd == VoiceCommand::Recenter)
             {
                 m_pendingReply = m_xr.Active() ? RecenterHeadset() : L"Recenter works in the VR headset. Say headset on first.";
+                break;
+            }
+            if (cmd >= VoiceCommand::OpenTheater && cmd <= VoiceCommand::CloseTheater) { HandleTheaterVoice(cmd); break; }
+            if (m_theater.IsOpen() && cmd != VoiceCommand::Mono && cmd != VoiceCommand::Stereo && cmd != VoiceCommand::Help &&
+                cmd != VoiceCommand::HeadsetOn && cmd != VoiceCommand::HeadsetOff && cmd != VoiceCommand::Recenter)
+            {
+                m_pendingReply = L"We're in the theatre. Say close theater first.";
                 break;
             }
             if (cmd == VoiceCommand::XiWorld)
@@ -2091,6 +2112,7 @@ namespace XiWorld
         UpdateVrHands(dt);   // 1.37: VR hand controllers (PC headset), before the buttons they add
         HandleInput(dt);
         UpdateKeyboard();
+        UpdateTheater(dt);
         UpdatePose(dt);
         UpdateObjects(dt);
         UpdateStars(dt);
@@ -2340,6 +2362,7 @@ namespace XiWorld
 
     void Renderer::DrawWorld(float eye)
     {
+        if (m_theater.IsOpen()) { DrawTheatre(eye); return; }   // the theatre hall replaces Xi World
 
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
 
@@ -2576,6 +2599,7 @@ namespace XiWorld
         // XiRo's spoken lines are heard, not shown: no subtitles on the Xbox (Xi's call).
         if (m_profileSetup) { DrawProfileSetup(); return; }
         if (m_settings) { DrawSettingsPanel(); return; }
+        if (m_theater.IsOpen()) { DrawTheaterHud(); return; }
         if (m_gamebar) { DrawGamebarPanel(); return; }
         if (m_controlsCard) { DrawControlsCard(); return; }   // 1.41.3
         if (m_questPanel) { DrawQuestPanel(); return; }   // 1.41 quests

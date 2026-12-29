@@ -68,6 +68,16 @@ namespace
             { C::SelectNext,  { L"select next", L"next object", L"next part", L"select the next one" } },
             { C::SelectPrevious, { L"select previous", L"previous object", L"previous part", L"select the last one" } },
             { C::SelectNone,  { L"deselect", L"unselect", L"select nothing", L"clear selection" } },
+            // The theatre
+            { C::OpenTheater,   { L"theater", L"theatre", L"open theater", L"videos", L"watch video", L"watch a video", L"video mode", L"watch something", L"play something" } },
+            { C::PauseVideo,    { L"pause", L"pause video" } },
+            { C::PlayVideo,     { L"play", L"play video", L"resume", L"resume video" } },
+            { C::NextVideo,     { L"next video", L"next" } },
+            { C::PreviousVideo, { L"previous video", L"last video", L"go back" } },
+            { C::ImmersiveView, { L"immersive", L"surround", L"all around", L"go immersive", L"full view" } },
+            { C::ScreenView,    { L"screen", L"big screen", L"screen view", L"put it on the screen" } },
+            { C::NextFormat,    { L"next format", L"change format", L"video format" } },
+            { C::CloseTheater,  { L"close theater", L"close theatre", L"close video", L"stop video", L"exit theater" } },
             // Talking with XiRo
             { C::CancelTask,  { L"cancel", L"cancel that", L"never mind", L"forget it", L"abort" } },
             { C::Help,        { L"what can you do", L"help", L"what can I say", L"list commands" } },
