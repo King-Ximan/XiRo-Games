@@ -35,7 +35,25 @@ namespace
         XMFLOAT4X4 lightViewProj;   // world -> shadow map
         XMFLOAT4   shadowInfo;      // x texel size, y shadows on, z no HDR target
         XMFLOAT4   envInfo;         // 1.43: x place (0 the landing world), y quality (1 High), z material
+        XMFLOAT4   placeSun, placeZen, placeHor, placeGlow;   // 1.43: the place's sun and sky colours
     };
+
+    // 1.43: sun and sky colours of each place (0 the landing world, 1 harbour at dusk, 2 lake at sunset,
+    // 3 colosseum, 4 ruins, 5 island, 6 streets, 7 library, 8 lab, 9 theatre). Picked here, not in the shader.
+    struct PlaceColours { XMFLOAT3 sun, zen, hor, glow; };
+    const PlaceColours PlaceColourTable[10] = {
+        { { 3.20f, 2.496f, 1.856f }, { 0.010f, 0.020f, 0.060f }, { 0.07f, 0.08f, 0.15f }, { 0.0f, 0.0f, 0.0f } },
+        { { 2.60f, 1.612f, 1.092f }, { 0.03f, 0.04f, 0.12f },    { 0.55f, 0.28f, 0.22f }, { 1.0f, 0.45f, 0.25f } },
+        { { 3.00f, 1.980f, 1.200f }, { 0.08f, 0.14f, 0.32f },    { 0.85f, 0.48f, 0.26f }, { 1.0f, 0.55f, 0.25f } },
+        { { 3.60f, 3.348f, 2.952f }, { 0.10f, 0.28f, 0.62f },    { 0.62f, 0.72f, 0.82f }, { 1.0f, 0.95f, 0.85f } },
+        { { 3.20f, 2.560f, 1.856f }, { 0.14f, 0.22f, 0.45f },    { 0.80f, 0.62f, 0.42f }, { 1.0f, 0.75f, 0.45f } },
+        { { 3.80f, 3.648f, 3.344f }, { 0.12f, 0.32f, 0.72f },    { 0.62f, 0.78f, 0.92f }, { 1.0f, 1.0f, 0.92f } },
+        { { 3.40f, 3.060f, 2.652f }, { 0.16f, 0.30f, 0.60f },    { 0.78f, 0.78f, 0.80f }, { 1.0f, 0.92f, 0.80f } },
+        { { 1.60f, 1.312f, 0.960f }, { 0.06f, 0.04f, 0.03f },    { 0.16f, 0.10f, 0.06f }, { 0.0f, 0.0f, 0.0f } },
+        { { 0.98f, 1.204f, 1.400f }, { 0.005f, 0.012f, 0.025f }, { 0.02f, 0.06f, 0.10f }, { 0.0f, 0.0f, 0.0f } },
+        { { 0.50f, 0.430f, 0.350f }, { 0.01f, 0.005f, 0.005f },  { 0.04f, 0.015f, 0.015f }, { 0.0f, 0.0f, 0.0f } },
+    };
+    XMFLOAT4 F4(XMFLOAT3 v) { return XMFLOAT4(v.x, v.y, v.z, 0.0f); }
     static_assert(sizeof(SceneConstants) % 16 == 0, "constant buffer must be 16-byte aligned");
 
     constexpr float FogDensity   = 0.03f;
@@ -2555,6 +2573,10 @@ namespace XiWorld
             c.lightDir.w = 0.0f;
         }
         c.envInfo = XMFLOAT4(static_cast<float>(m_drawPlace), m_gfxHigh ? 1.0f : 0.0f, mat, 0.0f);
+        {
+            PlaceColours const& pc = PlaceColourTable[std::clamp(m_drawPlace, 0, 9)];
+            c.placeSun = F4(pc.sun); c.placeZen = F4(pc.zen); c.placeHor = F4(pc.hor); c.placeGlow = F4(pc.glow);
+        }
         m_context->UpdateSubresource(m_constantBuffer.get(), 0, nullptr, &c, 0, 0);
 
         UINT stride = sizeof(Vertex);

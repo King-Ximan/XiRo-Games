@@ -14,6 +14,10 @@ cbuffer SceneConstants : register(b0)
     matrix lightViewProj; // world -> shadow map
     float4 shadowInfo;    // x texel size, y shadows on, z 1 = no HDR target: write display gamma
     float4 envInfo;       // 1.43: x place (0 the landing world), y quality (0 low, 1 high), z material, w unused
+    float4 placeSun;      // 1.43: the place's sun (or lamp) colour, set on the CPU (Places.cpp)
+    float4 placeZen;      // its sky overhead
+    float4 placeHor;      // its sky at the horizon
+    float4 placeGlow;     // the glow around its sun
 };
 
 Texture2D baseTexture : register(t0);
@@ -35,20 +39,9 @@ static const float  PI = 3.14159265f;
 float Place() { return envInfo.x; }
 bool Indoor() { return envInfo.x > 6.5f; }
 
-float3 SunCol()
-{
-    float p = Place();
-    if (p < 0.5f) return float3(1.0f, 0.78f, 0.58f) * 3.2f;      // low golden sun
-    if (p < 1.5f) return float3(1.0f, 0.62f, 0.42f) * 2.6f;      // harbour dusk
-    if (p < 2.5f) return float3(1.0f, 0.66f, 0.40f) * 3.0f;      // sunset over the lake
-    if (p < 3.5f) return float3(1.0f, 0.93f, 0.82f) * 3.6f;      // bright afternoon in the arena
-    if (p < 4.5f) return float3(1.0f, 0.80f, 0.58f) * 3.2f;      // late light in the ruins
-    if (p < 5.5f) return float3(1.0f, 0.96f, 0.88f) * 3.8f;      // midday on the island
-    if (p < 6.5f) return float3(1.0f, 0.90f, 0.78f) * 3.4f;      // morning streets
-    if (p < 7.5f) return float3(1.0f, 0.82f, 0.60f) * 1.6f;      // warm library lamps
-    if (p < 8.5f) return float3(0.70f, 0.86f, 1.0f) * 1.4f;      // cool lab light
-    return float3(1.0f, 0.86f, 0.70f) * 0.5f;                    // dim theatre
-}
+// The colours come from the constant buffer, so the shader has no branches or tables for them
+// (fxc ran out of stack on both).
+float3 SunCol() { return placeSun.rgb; }
 #define SunColor SunCol()
 
 float3 ToLinear(float3 c) { return pow(max(c, 0.0f), 2.2f); }
@@ -70,19 +63,10 @@ float3 Sky(float3 dir)
     return c;
 }
 
-// Skies for the 1.43 places: zenith, horizon and the glow around the sun.
-static const float3 ZenTab[10] = { float3(0.010f, 0.020f, 0.060f), float3(0.03f, 0.04f, 0.12f), float3(0.08f, 0.14f, 0.32f), float3(0.10f, 0.28f, 0.62f),
-    float3(0.14f, 0.22f, 0.45f), float3(0.12f, 0.32f, 0.72f), float3(0.16f, 0.30f, 0.60f), float3(0.06f, 0.04f, 0.03f), float3(0.005f, 0.012f, 0.025f), float3(0.01f, 0.005f, 0.005f) };
-static const float3 HorTab[10] = { float3(0.07f, 0.08f, 0.15f), float3(0.55f, 0.28f, 0.22f), float3(0.85f, 0.48f, 0.26f), float3(0.62f, 0.72f, 0.82f),
-    float3(0.80f, 0.62f, 0.42f), float3(0.62f, 0.78f, 0.92f), float3(0.78f, 0.78f, 0.80f), float3(0.16f, 0.10f, 0.06f), float3(0.02f, 0.06f, 0.10f), float3(0.04f, 0.015f, 0.015f) };
-static const float3 GlowTab[10] = { float3(0, 0, 0), float3(1.0f, 0.45f, 0.25f), float3(1.0f, 0.55f, 0.25f), float3(1.0f, 0.95f, 0.85f),
-    float3(1.0f, 0.75f, 0.45f), float3(1.0f, 1.0f, 0.92f), float3(1.0f, 0.92f, 0.80f), float3(0, 0, 0), float3(0, 0, 0), float3(0, 0, 0) };
-int PlaceIndex() { return clamp((int)(Place() + 0.5f), 0, 9); }
-
+// Skies for the 1.43 places: zenith, horizon and the glow around the sun (constant buffer).
 float3 PlaceSky(float3 dir)
 {
-    int pi = PlaceIndex();
-    float3 zen = ZenTab[pi], hor = HorTab[pi], glow = GlowTab[pi];
+    float3 zen = placeZen.rgb, hor = placeHor.rgb, glow = placeGlow.rgb;
     float3 L = normalize(lightDir.xyz);
     float h = saturate(dir.y);
     float3 c = lerp(hor, zen, pow(h, 0.45f));
@@ -155,8 +139,7 @@ float3 Shade(float3 albedo, float3 n, float3 worldPos, float rough, float metal,
     float3 skyAmb = lerp(float3(0.020f, 0.018f, 0.020f), float3(0.10f, 0.12f, 0.20f), n.y * 0.5f + 0.5f);
     if (Place() > 0.5f)
     {
-        int pi = PlaceIndex();
-        float3 zen = ZenTab[pi], hor = HorTab[pi];
+        float3 zen = placeZen.rgb, hor = placeHor.rgb;
         skyAmb = Indoor() ? lerp(float3(0.03f, 0.025f, 0.02f), hor * 0.6f + SunColor * 0.06f, n.y * 0.5f + 0.5f)
                           : lerp(hor * 0.25f, zen * 0.9f + hor * 0.2f, n.y * 0.5f + 0.5f);
     }
