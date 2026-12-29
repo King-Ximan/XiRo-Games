@@ -5,8 +5,8 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   IgnorableNamespaces="uap mp">
 
-  <!-- Its own package, so it gets its own tile next to XiWorld and Lantern. Publisher matches the test certificate (CN=Xi4D). -->
-  <Identity Name="XiRo.Sentinel" Publisher="CN=Xi4D" Version="0.2.1.0" />
+  <!-- Its own package, so it gets its own tile next to XiWorld and Lantern. Publisher matches the test certificate (CN=XiRo). -->
+  <Identity Name="XiRo.Sentinel" Publisher="CN=XiRo" Version="0.2.1.0" />
 
   <mp:PhoneIdentity PhoneProductId="5b1e3c7a-2d94-4f60-9a8e-7c41d2e9b305" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 

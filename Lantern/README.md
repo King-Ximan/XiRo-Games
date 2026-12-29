@@ -114,7 +114,7 @@ Set the app type to **Game** in Dev Home so it gets the full GPU.
 The game also runs on Windows 10 (version 1809 or later) and Windows 11 x64 PCs, the way XiWorld does.
 
 1. Download the newest **XiRo Lantern Over Victoria** release zip (`XiRo-Lantern-v<version>-xbox-and-pc.zip`) and unzip all of it.
-2. Double-click **Install-Lantern-on-PC.cmd**. Windows asks to allow the test certificate (`CN=Xi4D`, the same one XiWorld uses); allow it once with an administrator account and wait for **Success**.
+2. Double-click **Install-Lantern-on-PC.cmd**. Windows asks to allow the test certificate (`CN=XiRo`, shared by the XiRo games); allow it once with an administrator account and wait for **Success**.
 3. Open **XiRo: Lantern Over Victoria** from the Start menu. It opens full screen; **F11** or **Alt+Enter** switches to a window.
 
 If Windows says sideloading is off: Settings > Privacy & security > For developers > Developer Mode on, then run the `.cmd` again.
