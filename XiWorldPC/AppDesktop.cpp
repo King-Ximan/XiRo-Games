@@ -11,6 +11,9 @@
 //
 // Start options (for testing): --windowed  start in a window;  --quit-after <seconds>  close by itself;
 //   --quest-selftest  plays the seven quests by itself and writes PASS or FAIL to the log (1.41).
+//   --mp-selftest host|guest --mp-server http://127.0.0.1:8787 --mp-room TESTXY [--mp-host-key KEY] [--mp-admin-key KEY]
+//                     joins a room on a local room server and checks the other copy (1.42). Set XIWORLD_DATA to give
+//                     each copy its own folder.
 #include "pch.h"
 #include "Renderer.h"
 #include "CrashLog.h"
@@ -108,6 +111,12 @@ namespace
         }
         return false;
     }
+
+    std::wstring ArgText(int argc, wchar_t** argv, const wchar_t* name)
+    {
+        for (int i = 1; i + 1 < argc; ++i) if (_wcsicmp(argv[i], name) == 0) return argv[i + 1];
+        return {};
+    }
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
@@ -174,8 +183,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     }
     g_ready = true;
     XiCrash::Event("Startup finished (%ls).", g_renderer->GpuKind());
-    if (HasArg(argc, argv, L"--quest-selftest")) g_renderer->StartQuestSelfTest();
-    if (HasArg(argc, argv, L"--open-controls")) g_renderer->OpenControlsCardForTest();   // 1.41.3: start test of the controls card   // 1.41: plays the seven quests by itself (build check)
+    if (HasArg(argc, argv, L"--quest-selftest")) g_renderer->StartQuestSelfTest();   // 1.41: plays the seven quests by itself (build check)
+    // 1.42: two copies join a room on a local room server and check each other (build check).
+    std::wstring mpRole = ArgText(argc, argv, L"--mp-selftest");
+    if (!mpRole.empty())
+        g_renderer->StartMpSelfTest(mpRole, ArgText(argc, argv, L"--mp-server"), ArgText(argc, argv, L"--mp-room"), ArgText(argc, argv, L"--mp-host-key"),
+                                   ArgText(argc, argv, L"--mp-admin-key"));
+    if (HasArg(argc, argv, L"--open-controls")) g_renderer->OpenControlsCardForTest();   // 1.41.3: start test of the controls card
 
     if (!windowed) XiWorld::ToggleFullScreen();   // full screen like a game; F11 or Alt+Enter for a window
 
@@ -191,6 +205,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         }
         if (msg.message == WM_QUIT) break;
 
+        if (quitAfter > 0.0 && g_ready && g_renderer && g_renderer->MpSelfTestDone())
+        {
+            XiCrash::Event("Closing by itself: the multiplayer self-test is done.");
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            quitAfter = 0.0;
+        }
         if (quitAfter > 0.0 && (GetTickCount64() - started) / 1000.0 >= quitAfter)
         {
             XiCrash::Event("Closing by itself after %.0f seconds (--quit-after).", quitAfter);

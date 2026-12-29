@@ -7,10 +7,17 @@ namespace XiWorld
 {
     void Renderer::UpdateKeyboard()
     {
-        m_keys.SetTyping(m_web.IsOpen() || ProfileTyping());
+        m_keys.SetTyping(m_web.IsOpen() || ProfileTyping() || (m_mpPanel && m_mpTyping));
         auto typed = m_keys.TakeChars();
         if (ProfileTyping()) for (wchar_t c : typed) ProfileTypeChar(c);   // 1.39: the Muse name
+        else if (m_mpPanel && m_mpTyping) for (wchar_t c : typed) MpTypeChar(c);   // 1.42: a room code or a name
         auto keys = m_keys.TakeShortcuts();
+        // 1.42: F4 opens and closes Multiplayer.
+        for (int k : keys)
+            if (k == KeyMultiplayer && !m_web.IsOpen() && !m_profileSetup && !m_settings && !m_gamebar && !QuestTakesController())
+            {
+                if (m_mpPanel) CloseMpPanel(); else OpenMpPanel();
+            }
         for (int k : keys) if (k == KeyProfile && !m_web.IsOpen() && !m_profileSetup && !QuestTakesController()) OpenProfileSetup();   // F2
         // 1.41: J opens and closes the quest list; 1-3 answer the Lore Quiz.
         for (int k : keys)

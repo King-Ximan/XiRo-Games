@@ -22,6 +22,7 @@ namespace
         bool reset = false;      // asks to reset Xi World (1.34)
         bool quests = false;     // opens the quest list (1.41)
         bool theatre = false;    // opens the theatre (1.41.4)
+        bool multiplayer = false;   // opens Multiplayer (1.42)
     };
 
     // Lantern, Redline and Sentinel are games of their own: each installs with its own tile and opens
@@ -31,6 +32,7 @@ namespace
         { L"Xi World", L"The holographic street, XiRo and the city.", nullptr },
         { L"Quests", L"Nine quests as yourself: emblems, riddles, courier, guardian, treasure, quiz, fishing, relics, gauntlet.", nullptr, false, false, false, true },
         { L"Theatre", L"Your videos on an extra-large screen wall, or all around you (180 and 360). Say \"theater\".", nullptr, false, false, false, false, true },
+        { L"Multiplayer", L"Play with everyone in the main world or friends in a private room: see each other move, wave, talk and watch the Theatre in sync.", nullptr, false, false, false, false, false, true },
         { L"XiRo: Lantern Over Victoria", L"First-person story. Hong Kong, 2187, inside the holographic Command Table.", L"xiro-lantern:" },
         { L"XiRo: Redline", L"Racing: bike, street car or hover racer on three tracks.", L"xiro-redline:" },
         { L"XiRo: Sentinel", L"First-person shooter: XiRo guards Xi World at night.", L"xiro-sentinel:" },
@@ -86,6 +88,7 @@ namespace XiWorld
         if (Games[index].settings) { OpenSettings(); co_return; }
         if (Games[index].quests) { CloseGamebar(); OpenQuestPanel(); co_return; }
         if (Games[index].theatre) { CloseGamebar(); OpenTheater(); co_return; }
+        if (Games[index].multiplayer) { CloseGamebar(); OpenMpPanel(); co_return; }
         if (Games[index].browser) { CloseGamebar(); OpenBrowser(L""); co_return; }
         if (Games[index].reset) { AskResetWorld(); co_return; }
         if (!Games[index].uri) { CloseGamebar(); co_return; }

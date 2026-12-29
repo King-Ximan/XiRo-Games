@@ -1265,7 +1265,7 @@ namespace XiWorld
 
     // ------------------------------------------------------------------ on screen
 
-    void Renderer::DrawNameTag(std::wstring const& name, XMFLOAT3 head, int badges)
+    void Renderer::DrawNameTag(std::wstring const& name, XMFLOAT3 head, int badges, bool always)
     {
         float w = static_cast<float>(m_width), h = static_cast<float>(m_height);
         XMMATRIX vp = XMLoadFloat4x4(&m_promptViewProj);
@@ -1276,7 +1276,7 @@ namespace XiWorld
         if (std::fabs(nx) > 1.0f || std::fabs(ny) > 1.0f) return;
         float sx = (nx * 0.5f + 0.5f) * w, sy = (0.5f - ny * 0.5f) * h;
 #ifdef XI_DESKTOP
-        if (!AimedAtScreenPoint(sx, sy)) return;   // 1.41.3: a name shows only while the player aims at them
+        if (!always && !AimedAtScreenPoint(sx, sy)) return;   // 1.41.3: a name shows only while the player aims at them
 #endif
         std::wstring text = BadgeText(badges, 2);
         size_t longest = name.size(), lines = text.empty() ? 0 : 1, run = 0;

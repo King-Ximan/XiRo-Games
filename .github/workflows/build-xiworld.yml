@@ -11,6 +11,7 @@ on:
       - 'XiWorldPC.sln'
       - 'Shared/**'
       - 'tools/check-no-avx.py'
+      - 'server/xiworld-rooms/**'
       - '.github/workflows/build-xiworld.yml'
   pull_request:
     paths:
@@ -54,6 +55,96 @@ jobs:
         run: |
           python tools\check-no-avx.py XiWorldPC\x64\Release\XiWorld.exe | Tee-Object no-avx-check.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 1.42: the room server's own tests, then two copies of XiWorld.exe in one room on a local copy of it.
+      - name: Multiplayer self-test (server tests, two players in a room, then in the main world)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path XiWorldPC\x64\Release\XiWorld.exe
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Push-Location server\xiworld-rooms
+          npm ci --no-audit --no-fund
+          node --test test/room.test.mjs test/world.test.mjs
+          if ($LASTEXITCODE -ne 0) { Write-Error "room server tests failed"; exit 1 }
+          # The main world on its own copy of the server, so its test names don't take Destiny's or Tester's.
+          $worldServer = Start-Process node -ArgumentList 'test/local-server.mjs','--port','8788','--admin-key','ownerkey' -PassThru -RedirectStandardOutput ..\..\smoke\mp-world-server-log.txt
+          Start-Sleep -Seconds 2
+          node test/world-e2e.mjs http://127.0.0.1:8788
+          $worldOk = $LASTEXITCODE
+          Stop-Process -Id $worldServer.Id -Force -ErrorAction SilentlyContinue
+          if ($worldOk -ne 0) { Write-Error "main world end-to-end check failed"; exit 1 }
+          $env:XIWORLD_LOG_HEADERS = '1'
+          $server = Start-Process node -ArgumentList 'test/local-server.mjs','--port','8787','--room','TESTXY','--host-key','testkey','--admin-key','ownerkey' -PassThru -RedirectStandardOutput ..\..\smoke\mp-server-log.txt -RedirectStandardError ..\..\smoke\mp-server-errors.txt
+          Start-Sleep -Seconds 2
+          node test/e2e.mjs http://127.0.0.1:8787
+          if ($LASTEXITCODE -ne 0) { Write-Error "room server end-to-end check failed"; exit 1 }
+          Pop-Location
+          try {
+            $probe = [System.Net.WebSockets.ClientWebSocket]::new()
+            $probe.ConnectAsync([Uri]'ws://127.0.0.1:8787/rooms/TESTXY/ws', [Threading.CancellationToken]::None).Wait(5000) | Out-Null
+            ".NET WebSocket probe: $($probe.State)"
+            $probe.Dispose()
+          } catch { ".NET WebSocket probe failed: $_" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("smoke\$name.png")
+            } catch { Write-Warning "Screenshot failed: $_" }
+          }
+          # Each copy has its own folder: the host is Destiny with her jaguar, the guest a player with their own picture.
+          $hostDir = "$env:RUNNER_TEMP\mp-host"; $guestDir = "$env:RUNNER_TEMP\mp-guest"
+          New-Item -ItemType Directory -Force $hostDir, $guestDir, "$guestDir\Avatars" | Out-Null
+          "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$hostDir\profile.txt"
+          "# test`nname=Tester`navatar=custom:me.png`n" | Set-Content -Encoding utf8 "$guestDir\profile.txt"
+          Copy-Item XiWorld\Assets\Square150x150Logo.png "$guestDir\Avatars\me.png"
+          $env:XIWORLD_DATA = $hostDir
+          $ph = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','330','--mp-selftest','host','--mp-server','http://127.0.0.1:8787','--mp-room','TESTXY','--mp-host-key','testkey','--mp-admin-key','ownerkey' -PassThru
+          Start-Sleep -Seconds 4
+          $env:XIWORLD_DATA = $guestDir
+          $pg = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','326','--mp-selftest','guest','--mp-server','http://127.0.0.1:8787','--mp-room','TESTXY' -PassThru
+          Remove-Item Env:\XIWORLD_DATA
+          Start-Sleep -Seconds 40
+          Shot 'multiplayer'
+          if (-not $ph.WaitForExit(330000)) { Stop-Process -Id $ph.Id -Force }
+          if (-not $pg.WaitForExit(60000)) { Stop-Process -Id $pg.Id -Force }
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          Copy-Item "$hostDir\Logs\this-run.txt" smoke\mp-host-log.txt -ErrorAction SilentlyContinue
+          Copy-Item "$guestDir\Logs\this-run.txt" smoke\mp-guest-log.txt -ErrorAction SilentlyContinue
+          $ok = $true
+          foreach ($role in 'host','guest') {
+            $lines = Select-String -Path "smoke\mp-$role-log.txt" -Pattern 'MP self-test|Multiplayer|MP theatre' -ErrorAction SilentlyContinue
+            $lines | ForEach-Object { "mp-${role}: " + $_.Line } | Tee-Object smoke\result.txt -Append
+            if (-not ($lines | Where-Object { $_.Line -match 'Multiplayer self-test: PASS' })) { Write-Warning "$role did not pass"; $ok = $false }
+          }
+          if (-not (Select-String -Path smoke\mp-host-log.txt -Pattern 'sees Tester as custom, picture yes' -Quiet)) { Write-Warning "the host didn't get the guest's picture avatar"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-guest-log.txt -Pattern 'sees Destiny as jaguar' -Quiet)) { Write-Warning "the guest didn't see Destiny as her jaguar"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-host-log.txt -Pattern "MP world: the guest's picture shows after approval" -SimpleMatch -Quiet)) { Write-Warning "the owner's approval didn't show the guest's picture in the main world"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-guest-log.txt -Pattern 'MP world: my picture was approved' -SimpleMatch -Quiet)) { Write-Warning "the guest wasn't told the picture was approved"; $ok = $false }
+          # The theatre clock: both copies wrote where the show should be at a moment of their own clock (the same
+          # clock on one PC). Moved to the same moment, they must agree within a tenth of a second.
+          function Check($role) {
+            $m = Select-String -Path "smoke\mp-$role-log.txt" -Pattern 'MP theatre check: target ([0-9.\-]+) s at local ([0-9.]+) ms' | Select-Object -First 1
+            if (-not $m) { return $null }
+            return @([double]$m.Matches[0].Groups[1].Value, [double]$m.Matches[0].Groups[2].Value)
+          }
+          $th = Check 'host'; $tg = Check 'guest'
+          if (-not $th -or -not $tg) { Write-Warning "a theatre check line is missing"; $ok = $false }
+          else {
+            $diff = [Math]::Abs(($th[0] + ($tg[1] - $th[1]) / 1000.0) - $tg[0])
+            "theatre: host and guest agree within $([Math]::Round($diff * 1000, 1)) ms" | Tee-Object smoke\result.txt -Append
+            if ($diff -gt 0.1) { Write-Warning "the theatre is $diff s apart"; $ok = $false }
+          }
+          "--- room server log ---"; Get-Content smoke\mp-server-log.txt -ErrorAction SilentlyContinue; Get-Content smoke\mp-server-errors.txt -ErrorAction SilentlyContinue
+          if (-not $ok) { Write-Error "multiplayer self-test failed"; exit 1 }
+          "multiplayer self-test: PASS" | Tee-Object smoke\result.txt -Append
 
       - name: Start test (two 25-second runs in a window, each closing by itself)
         id: smoke

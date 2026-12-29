@@ -69,6 +69,14 @@ namespace XiWorld
         static std::wstring folder;
         if (folder.empty())
         {
+            // 1.42: XIWORLD_DATA gives a copy of the game its own folder (two copies on one PC in the multiplayer self-test).
+            wchar_t custom[MAX_PATH]{};
+            if (GetEnvironmentVariableW(L"XIWORLD_DATA", custom, MAX_PATH) > 0 && custom[0])
+            {
+                folder = custom;
+                CreateDirectoryW(folder.c_str(), nullptr);
+                return folder;
+            }
             PWSTR base = nullptr;
             if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &base)) && base)
             {
