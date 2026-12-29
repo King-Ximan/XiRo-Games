@@ -80,9 +80,11 @@ server.on("upgrade", (req, socket, head) => {
     const room = getRoom(code);
     let id = null;
     const conn = { send: (t) => ws.send(t), close: (c, r) => ws.close(c, r) };
+    const counts = {};
     ws.on("message", (data) => {
       let msg;
-      try { msg = JSON.parse(data.toString()); } catch { return; }
+      try { msg = JSON.parse(data.toString()); } catch { console.log(`${code}: bad JSON from ${id || "?"}: ${String(data).slice(0, 120)}`); return; }
+      counts[msg.t] = (counts[msg.t] || 0) + 1;
       if (msg.t === "hb") { ws.send('{"t":"hb"}'); return; }
       if (!id) {
         if (msg.t !== "hello") return;
@@ -92,7 +94,7 @@ server.on("upgrade", (req, socket, head) => {
       }
       room.message(id, msg);
     });
-    ws.on("close", () => { if (id) { console.log(`${code}: ${id} left`); room.leave(id); } });
+    ws.on("close", () => { if (id) { console.log(`${code}: ${id} left; sent ${JSON.stringify(counts)}`); room.leave(id); } });
   });
 });
 

@@ -597,6 +597,7 @@ namespace XiWorld
         bool changed = moved > 0.02f || std::fabs(m_bodyYaw - m_mpSentYaw) > 0.02f || m_mpSentAnim != anim;
         if (!changed) return;
         m_mpPoseTimer = 0.1f;   // up to ten a second while moving, nothing while standing still
+        ++m_mpPosesSent;
         m_mpSentPos = m_playerPos;
         m_mpSentYaw = m_bodyYaw;
         m_mpSentAnim = anim;
@@ -1985,11 +1986,15 @@ namespace XiWorld
             RemotePlayer* o = other();
             if (o && o->poses >= 15)
             {
-                XiCrash::Event("MP self-test: %d poses from the other player; last at %.2f, %.2f.", o->poses, o->pos.x, o->pos.z);
+                XiCrash::Event("MP self-test: %d poses from the other player; last at %.2f, %.2f; %d sent.", o->poses, o->pos.x, o->pos.z, m_mpPosesSent);
                 s = 4;
                 m_mpTestMark = m_mpTestTime;
             }
-            else if (m_mpTestTime - m_mpTestMark > 60.0f) { fail(L"the other player's moves didn't arrive"); s = 99; }
+            else if (m_mpTestTime - m_mpTestMark > 60.0f)
+            {
+                fail(L"the other player's moves didn't arrive (" + std::to_wstring(o ? o->poses : -1) + L" poses, " + std::to_wstring(m_mpPosesSent) + L" sent)");
+                s = 99;
+            }
             break;
         }
         case 4:   // no building in multiplayer: the city menu stays shut, and the room refuses a piece

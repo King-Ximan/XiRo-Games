@@ -435,13 +435,14 @@ namespace XiWorld
         void MpCreateRoom();
         void MpJoin(std::wstring const& code, std::wstring const& hostKey);
         void MpJoinWorld(std::wstring const& friendName);
-        void MpVoiceGoTo(std::wstring const& heard);
-        // 1.42 player voice (Xi, Dec 29: private rooms first). Off until the player turns it on; push-to-talk (B) or open mic.
+        void MpVoiceGoTo(std::wstring const& heard);   // "go to Destiny": walk to that player
+        // 1.42 player voice (Xi, Dec 29: private rooms and the main world). Off until the player turns it on; push-to-talk (B) or open mic.
         void MpSetVoiceChat(bool on);
         void MpUpdateVoice();
         void MpHearVoice(std::wstring const& id, std::string const& data);
         bool m_mpVoiceChat = false, m_mpVoiceOpenMic = false, m_mpMeVoiceMuted = false, m_mpTalking = false;
-        int  m_mpVoiceSeq = 0;   // "go to Destiny": walk to that player
+        int  m_mpVoiceSeq = 0;
+        int  m_mpPosesSent = 0;   // self-test diagnostics
         std::wstring m_mpVoiceNames;                    // the names last given to voice commands (joined)
         int  MpTypeLength() const;
         void MpTypeDone();
