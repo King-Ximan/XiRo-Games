@@ -98,6 +98,7 @@
     <ClInclude Include="..\XiWorld\Audio.h" />
     <ClInclude Include="..\XiWorld\VoiceCommands.h" />
     <ClInclude Include="..\XiWorld\Theater.h" />
+    <ClInclude Include="..\XiWorld\NetRoom.h" />
     <ClInclude Include="..\XiWorld\Speech.h" />
     <ClInclude Include="..\XiWorld\KeyboardMouse.h" />
     <ClInclude Include="..\XiWorld\XrHeadset.h" />
@@ -143,6 +144,8 @@
     <ClCompile Include="..\XiWorld\Profiles.cpp" />
     <ClCompile Include="..\XiWorld\Quests.cpp" />
     <ClCompile Include="..\XiWorld\QuestsAdvanced.cpp" />
+    <ClCompile Include="..\XiWorld\NetRoom.cpp" />
+    <ClCompile Include="..\XiWorld\Multiplayer.cpp" />
     <ClCompile Include="AppDesktop.cpp" />
   </ItemGroup>
   <ItemGroup>

@@ -192,6 +192,79 @@ namespace XiWorld
         }
     }
 
+    void Theater::OpenShared(std::wstring const& uri)
+    {
+        m_open = true;
+        m_immersive = false;
+        m_formatChosen = true;
+        m_format = VideoFormat::Flat;
+        m_name = L"XiWorld Theatre";
+        m_hasFrame = false;
+        m_videoW = m_videoH = 0;
+        m_rate = 1.0;
+        try
+        {
+            if (!m_player)
+            {
+                m_player = MediaPlayer();
+                m_player.IsVideoFrameServerEnabled(true);
+                m_player.Volume(m_volume);
+                m_frameToken = m_player.VideoFrameAvailable([this](MediaPlayer const&, winrt::Windows::Foundation::IInspectable const&) { m_frameReady = true; });
+            }
+            m_player.AutoPlay(false);
+            m_player.IsLoopingEnabled(false);
+            m_player.Source(MediaSource::CreateFromUri(winrt::Windows::Foundation::Uri(hstring(uri))));
+            m_message.clear();
+        }
+        catch (...)
+        {
+            m_message = L"Could not open the theatre's video";
+        }
+    }
+
+    bool Theater::Loaded() const
+    {
+        try
+        {
+            if (!m_player) return false;
+            auto state = m_player.PlaybackSession().PlaybackState();
+            return state == MediaPlaybackState::Playing || state == MediaPlaybackState::Paused;
+        }
+        catch (...) { return false; }
+    }
+
+    void Theater::SetPlaying(bool on)
+    {
+        try { if (m_player) { if (on) m_player.Play(); else m_player.Pause(); } } catch (...) {}
+    }
+
+    void Theater::SetPosition(double seconds)
+    {
+        try
+        {
+            if (!m_player) return;
+            auto session = m_player.PlaybackSession();
+            if (!session.CanSeek()) return;
+            session.Position(std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(std::chrono::duration<double>(std::max(0.0, seconds))));
+        }
+        catch (...) {}
+    }
+
+    void Theater::SetRate(double rate)
+    {
+        if (std::fabs(rate - m_rate) < 0.001) return;
+        m_rate = rate;
+        try { if (m_player) m_player.PlaybackSession().PlaybackRate(rate); } catch (...) {}
+    }
+
+    void Theater::SetVolume(double volume)
+    {
+        volume = std::clamp(volume, 0.0, 1.0);
+        if (std::fabs(volume - m_volume) < 0.02) return;
+        m_volume = volume;
+        try { if (m_player) m_player.Volume(volume); } catch (...) {}
+    }
+
     void Theater::Close()
     {
         m_open = false;

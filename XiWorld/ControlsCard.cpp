@@ -16,7 +16,7 @@ namespace
 {
     bool Has(GamepadButtons state, GamepadButtons button) { return (state & button) == button; }
 
-    enum CardRow { RowMove, RowJump, RowCrouch, RowUse, RowThrow, RowQuests, RowGamebar, RowVoice, RowFullScreen, RowAll, RowCount };
+    enum CardRow { RowMove, RowJump, RowCrouch, RowUse, RowThrow, RowQuests, RowGamebar, RowMultiplayer, RowVoice, RowFullScreen, RowAll, RowCount };
 
     struct CardEntry { const wchar_t* label; const wchar_t* key; const wchar_t* pad; };
     const CardEntry Entries[RowCount] =
@@ -28,6 +28,7 @@ namespace
         { L"Throw",                L"\u2193",          L"D-pad \u2193" },
         { L"Quests",               L"J",               L"A on this row" },
         { L"Gamebar",              L"Hold Tab",        L"Hold View" },
+        { L"Multiplayer",          L"F4",              L"A on this row" },
         { L"Voice commands",       L"F3",              L"A on this row" },
         { L"Full screen",          L"F11",             L"A on this row" },
         { L"All controls",         L"",                L"" },
@@ -69,6 +70,7 @@ namespace XiWorld
         {
         case RowQuests:  CloseControlsCard(); OpenQuestPanel(); break;
         case RowGamebar: CloseControlsCard(); OpenGamebar(); break;
+        case RowMultiplayer: CloseControlsCard(); OpenMpPanel(); break;   // 1.42
         case RowVoice:   SetVoiceControl(!m_voice.Wanted()); break;   // the player's own choice; never turned on by itself
 #ifdef XI_DESKTOP
         case RowFullScreen: ToggleFullScreen(); break;
@@ -105,7 +107,7 @@ namespace XiWorld
                 L"Z / C swing arms   R / V kick   F fly (hold: sword)   E display\n"
                 L"\u2192 ninja star   \u2191 pick up / drop / use   \u2193 throw   Del delete held   Ctrl+Z undo\n"
                 L"Tab 1st / 3rd person   Hold Tab Gamebar   Enter reset Xi World\n"
-                L"J quests   F2 profile   F3 voice on / off   F11 full screen   Esc free the mouse\n\n"
+                L"J quests   F2 profile   F3 voice on / off   F4 multiplayer   F11 full screen   Esc free the mouse\n\n"
                 L"Gamepad\n"
                 L"A jump   B crouch   LB / RB swing arms   LT / RT kick   Y sword   X display\n"
                 L"D-pad \u2192 ninja star   \u2191 pick up / drop / use   \u2193 throw   \u2190\u2192 turn held\n"

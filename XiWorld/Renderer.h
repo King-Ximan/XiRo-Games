@@ -12,6 +12,11 @@
 #include "WebBrowser.h"
 #include "WallBrowser.h"
 #include "Quadruped.h"
+#include "NetRoom.h"
+#include <winrt/Windows.Data.Json.h>
+#include <array>
+#include <deque>
+#include <map>
 
 namespace XiWorld
 {
@@ -259,6 +264,38 @@ namespace XiWorld
     std::vector<Piece> JaguarFacePieces();                              // 1.43: hung on the rig's head
     std::vector<Piece> JaguarSpotPieces(DirectX::XMFLOAT3 halfSize);    // 1.43: rosettes on the rig's body
 
+    // 1.42 multiplayer (Multiplayer.cpp): another player in the room, as their Muse name and avatar.
+    struct RemotePlayer
+    {
+        std::wstring id, name, avatar;             // avatar: xiro, jaguar (Destiny's alone) or custom (their picture)
+        bool host = false;
+        std::string pic;                           // a picture avatar's 128 x 128 PNG, base64
+        winrt::com_ptr<ID3D11ShaderResourceView> picTex;
+        bool picTried = false;
+        struct Snap { double t; DirectX::XMFLOAT3 p; float yaw; };
+        std::deque<Snap> snaps;                    // recent positions, shown a tenth of a second behind
+        DirectX::XMFLOAT3 pos{ 0.0f, -100.0f, 0.0f };
+        float yaw = 0.0f, walkPhase = 0.0f, move = 0.0f, fade = 0.0f, hi5Flash = 0.0f;
+        std::wstring anim = L"idle", held;
+        std::wstring bubble;
+        float bubbleTime = 0.0f;
+        int   emote = -1;
+        float emoteTime = 0.0f;
+        bool  muted = false;                       // hidden by this player (their phrases, emotes and voice)
+        int   poses = 0;
+        bool  voiceOn = false, voiceMuted = false; // 1.42 voice: they turned voice on; the host turned it off
+        float talkTime = 0.0f;                     // > 0 while their voice is arriving
+    };
+    struct MpPiece { std::wstring item, owner; DirectX::XMFLOAT3 p{}; float r = 0.0f; };
+    struct MpTheatreState
+    {
+        std::wstring mode, src, title, controller;
+        bool playing = false;
+        double pos = 0.0, at = 0.0;                // at: server time (ms) the position was set
+        int rev = -1;
+        std::vector<std::array<std::wstring, 3>> list;   // mode, src, title
+    };
+
     class Renderer
     {
     public:
@@ -390,12 +427,71 @@ namespace XiWorld
         void DrawQuestPrompt();
         void DrawPlayerTag();
         void QuestSelfTestStep(float dt);
-        void DrawNameTag(std::wstring const& name, DirectX::XMFLOAT3 head, int badges);
+        void DrawNameTag(std::wstring const& name, DirectX::XMFLOAT3 head, int badges, bool always = false);   // always: a phrase or emote bubble (not hidden until aimed at)
         std::wstring BadgeText(int badges, int perLine = 99) const;
         // 1.41 (Xi: players play as themselves): a picture avatar's own body, a hologram figure carrying their picture.
         bool PictureBody() const { return EffectiveAvatar().rfind(L"custom:", 0) == 0; }
         ID3D11ShaderResourceView* AvatarTexture();
         void DrawPictureBody();
+        // 1.42 multiplayer (Multiplayer.cpp): rooms, other players, the shared street and the plaza theatre.
+    public:
+        void StartMpSelfTest(std::wstring const& role, std::wstring const& server, std::wstring const& room, std::wstring const& hostKey, std::wstring const& adminKey);
+        bool MpSelfTestDone() const { return m_mpSelfTest && m_mpTestStep >= 100; }   // the build closes the copy then
+    private:
+        struct MpRow { std::wstring label; int action = 0; int arg = 0; std::wstring id; };
+        void LoadMpSettings();
+        void SaveMpSettings();
+        bool MpInRoom() const;
+        void MpCreateRoom();
+        void MpJoin(std::wstring const& code, std::wstring const& hostKey);
+        void MpJoinWorld(std::wstring const& friendName);
+        void MpVoiceGoTo(std::wstring const& heard);   // "go to Destiny": walk to that player
+        // 1.42 player voice (Xi, Dec 29: private rooms and the main world). Off until the player turns it on; push-to-talk (B) or open mic.
+        void MpSetVoiceChat(bool on);
+        void MpUpdateVoice();
+        void MpHearVoice(std::wstring const& id, std::string const& data);
+        bool m_mpVoiceChat = false, m_mpVoiceOpenMic = false, m_mpMeVoiceMuted = false, m_mpTalking = false;
+        int  m_mpVoiceSeq = 0;
+        int  m_mpPosesSent = 0;   // self-test diagnostics
+        bool m_mpTestHeardSay = false;   // self-test: the other copy's phrase arrived
+        std::wstring m_mpVoiceNames;                    // the names last given to voice commands (joined)
+        int  MpTypeLength() const;
+        void MpTypeDone();
+        ID2D1Bitmap1* MpPendingBitmap(int index);
+        void MpLeave(const wchar_t* why);
+        std::string MpOwnPicture();
+        ID3D11ShaderResourceView* MpPictureTexture(RemotePlayer& p);
+        void MpUpdate(float dt);
+        void MpTickRejoin(float dt);
+        void MpTickTimers(float dt);
+        void MpSendPose(float dt);
+        void MpUpdateRemotes(float dt);
+        void MpAddRemote(winrt::Windows::Data::Json::JsonObject const& o);
+        void MpReadTheatre(winrt::Windows::Data::Json::JsonObject const& st);
+        double MpTheatreTarget(double serverNow) const;
+        std::wstring MpName(std::wstring const& id) const;
+        void MpHandle(std::string const& text);
+        void MpApplyPiece(winrt::Windows::Data::Json::JsonObject const& piece, std::wstring const& by, int64_t clientRef);
+        void MpRemovePiece(int pid);
+        void MpSyncCity(float dt);
+        void UpdatePlazaTheatre(float dt);
+        void MpTheatre(const char* op, std::string const& extra = std::string());
+        bool MpTheatreControl() const;
+        void MpLoadHostList();
+        void DrawMpRemote(RemotePlayer& p);
+        void DrawPlazaTheatre(bool holograms);
+        void MpDrawWorld(bool holograms);
+        void MpDrawTags();
+        void OpenMpPanel();
+        void CloseMpPanel();
+        std::vector<MpRow> MpRows() const;
+        void MpScanVideos();
+        void MpDo(MpRow const& row);
+        void UpdateMpPanel(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous);
+        void MpTypeChar(wchar_t c);
+        void DrawMpPanel();
+        void MpSelfTestStep(float dt);
+        bool MakeCityObject(std::wstring const& item, DirectX::XMFLOAT3 position, float yaw, SceneObject& out) const;   // CityBuilder.cpp
         // Relic Hunt and Guardian Gauntlet (QuestsAdvanced.cpp).
         void BuildAdvancedModels();
         bool AdvancedInteract();
@@ -794,6 +890,57 @@ namespace XiWorld
         float m_playerRigTime = -1.0f;
         std::vector<Quad::Rig> m_animalRigs;
         std::vector<Piece> m_jaguarFace, m_jaguarSpots;
+        // 1.42 multiplayer.
+        std::unique_ptr<RoomLink> m_mpLink;
+        ServerClock m_mpClock;
+        bool m_mpSettingsLoaded = false;
+        std::wstring m_mpServer, m_mpCode, m_mpHostKey, m_mpYou, m_mpName, m_mpLastCode, m_mpStatus, m_mpRefusal;
+        std::map<std::wstring, std::wstring> m_mpHostKeys;   // room code -> host key, for rooms this player made
+        std::future<CreatedRoom> m_mpCreating;
+        bool m_mpJoined = false, m_mpHelloSent = false, m_mpHost = false, m_mpLocked = false;
+        bool m_mpWorld = false, m_mpAdmin = false, m_mpBuilding = false, m_mpJoiningWorld = false, m_mpNeedNameCode = false, m_mpPicApproved = false, m_mpKeyTyping = false;
+        std::wstring m_mpDeviceKey, m_mpAdminKey, m_mpTransfer, m_mpNameCode, m_mpRefusalCode;
+        int m_mpTypeKind = 0;                         // typing: 0 room code, 1 name code, 2 a friend's Muse name
+        std::vector<std::pair<std::wstring, std::string>> m_mpPendingPics;   // owner: pictures waiting (name, base64)
+        std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap1>> m_mpPicBitmaps;
+        int  m_mpRetries = 0;
+        float m_mpRejoinTimer = 0.0f;
+        std::wstring m_mpRejoinCode, m_mpRejoinKey;
+        std::map<std::wstring, RemotePlayer> m_mpPlayers;
+        std::vector<std::wstring> m_mpPhrases;
+        float m_mpPingTimer = 0.0f, m_mpHeartbeat = 25.0f, m_mpPoseTimer = 0.0f, m_mpCityTimer = 0.0f;
+        int   m_mpPings = 0;
+        DirectX::XMFLOAT3 m_mpSentPos{ 0.0f, -100.0f, 0.0f };
+        float m_mpSentYaw = 0.0f;
+        std::string m_mpSentAnim;
+        std::map<int, MpPiece> m_mpPieces;            // the room's street as the server has it
+        std::map<int, uint32_t> m_mpPieceToObj;       // server piece -> object id here
+        std::map<uint32_t, int> m_mpObjToPiece;
+        std::map<uint32_t, double> m_mpPending;       // placed here, not confirmed yet (object id -> when sent)
+        std::map<int, double> m_mpAwait;              // moved or deleted here, waiting for the room
+        std::vector<SceneObject> m_mpStash;           // your own street while you're in a room
+        MpTheatreState m_mpTheatre;
+        Theater m_plazaTheater;
+        bool m_plazaCreated = false;
+        std::wstring m_plazaLoaded;
+        float m_plazaCheck = 0.0f;
+        double m_plazaDrift = 0.0;
+        int m_mpAsked = -1;                           // a theatre request waiting for the controller
+        std::vector<std::wstring> m_mpFiles;          // videos in the Videos folder (same-file mode)
+        bool m_mpPanel = false, m_mpTyping = false;
+        int  m_mpPage = 0, m_mpSel = 0, m_mpCodeCursor = 0;
+        std::wstring m_mpCodeTyped, m_mpTarget;
+        std::wstring m_mpMyBubble, m_mpHi5From;
+        float m_mpMyBubbleTime = 0.0f, m_mpMyEmoteTime = 0.0f, m_mpHi5Time = 0.0f;
+        int   m_mpMyEmote = -1, m_mpHi5Count = 0;
+        // --mp-selftest
+        bool m_mpSelfTest = false;
+        std::wstring m_mpTestRole, m_mpTestRoom, m_mpTestKey, m_mpTestFail;
+        std::vector<std::wstring> m_mpTestErrors;
+        float m_mpTestTimer = 0.0f, m_mpTestTime = 0.0f, m_mpTestMark = 0.0f;
+        double m_mpTestStartMs = 0.0;     // the self-test runs on the wall clock (a slow test PC runs few frames)
+        int m_mpTestPicsShown = 0;
+        int m_mpTestStep = 0, m_mpTestMyPieces = 0, m_mpTestTheirPieces = 0, m_mpTestReverted = 0, m_mpTestDeleted = -1;
         // 1.41 quests.
         QuestProgress m_quest;
         std::wstring  m_questPlayer;               // whose progress m_quest holds

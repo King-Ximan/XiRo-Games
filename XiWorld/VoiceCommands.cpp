@@ -159,6 +159,22 @@ namespace XiWorld
         m_status = VoiceStatus::Off;
     }
 
+    void VoiceCommands::SetPlayerNames(std::vector<std::wstring> names)
+    {
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+        {
+            std::lock_guard<std::mutex> guard(m_lock);
+            if (names == m_playerNames) return;
+            m_playerNames = std::move(names);
+        }
+        if (!m_wanted.load()) return;   // voice is off: nothing listens, and the names wait for the next start
+        ++m_generation;
+        CloseRecognizer();
+        m_status = VoiceStatus::Starting;
+        Start();
+    }
+
     void VoiceCommands::CloseRecognizer()
     {
         auto recognizer = m_recognizer;
@@ -209,6 +225,22 @@ namespace XiWorld
                     }
                 m_recognizer.Constraints().Append(SpeechRecognitionListConstraint(single_threaded_vector<hstring>(std::move(list)),
                     to_hstring(static_cast<int>(XiWorld::VoiceCommand::CityPlace))));
+            }
+
+            {
+                // 1.42: "go to Destiny", "walk to Destiny", "XiRo go to Destiny": the other players in your group or room.
+                std::vector<hstring> list;
+                std::vector<std::wstring> names;
+                { std::lock_guard<std::mutex> guard(m_lock); names = m_playerNames; }
+                for (auto const& n : names)
+                    for (const wchar_t* v : { L"go to ", L"walk to ", L"run to ", L"find ", L"go find " })
+                    {
+                        list.emplace_back(hstring(v) + n);
+                        list.emplace_back(hstring(L"XiRo ") + v + n);
+                    }
+                if (!list.empty())
+                    m_recognizer.Constraints().Append(SpeechRecognitionListConstraint(single_threaded_vector<hstring>(std::move(list)),
+                        to_hstring(static_cast<int>(XiWorld::VoiceCommand::GoToPlayer))));
             }
 
 

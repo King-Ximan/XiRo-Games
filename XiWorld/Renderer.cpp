@@ -1462,6 +1462,18 @@ namespace XiWorld
                 return;
             }
 
+            // 1.42: the Multiplayer panel takes the controller while open.
+            if (m_mpPanel)
+            {
+                UpdateMpPanel(r, m_prevButtons);
+                m_prevButtons = r.Buttons;
+                m_prevLT = r.LeftTrigger;
+                m_prevRT = r.RightTrigger;
+                m_crouch = std::clamp(m_crouch - 6.0f * dt, 0.0f, 1.0f);
+                UpdatePlayer(dt, 0.0f, 0.0f, false);
+                return;
+            }
+
             // 1.41: the quest list, the Lore Quiz and fishing take the controller while open.
             if (QuestTakesController())
             {
@@ -2042,8 +2054,10 @@ namespace XiWorld
                 }
                 break;
             }
+            if (cmd == VoiceCommand::GoToPlayer) { MpVoiceGoTo(heard); break; }   // 1.42
             if (cmd == VoiceCommand::CityMenu || cmd == VoiceCommand::CloseCityMenu || cmd == VoiceCommand::CityPlace)
             {
+                if (MpInRoom()) { m_pendingReply = L"No building in multiplayer."; break; }
                 HandleCityVoice(cmd, heard);
                 break;
             }
@@ -2146,6 +2160,7 @@ namespace XiWorld
         UpdateQuests(dt);   // 1.41
         UpdatePlaces(dt);   // 1.43: into and out of the quests' places
         UpdateQuestSparks(dt);
+        MpUpdate(dt);       // 1.42 multiplayer and the plaza theatre
         UpdateCamera();
         m_target = (m_held < 0) ? FindTarget() : -1;
         UpdateAim();
@@ -2405,6 +2420,7 @@ namespace XiWorld
             if (!m_objects[i].hologram) DrawObject(i);
 
         DrawQuestWorld(false);   // 1.41: emblems, riddle post, package, guardian, clues, kiosk, fishing line
+        MpDrawWorld(false);      // 1.42: the XiWorld Theatre and the other players in the room
         DrawRamps();
         DrawBike();
         if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
@@ -2426,6 +2442,7 @@ namespace XiWorld
         m_context->OMSetDepthStencilState(m_depthReadOnly.get(), 0);
         for (auto const& h : holograms) DrawObject(h.second);
         DrawQuestWorld(true);    // 1.41: harbour and Star Ferry, pylon, Peak, wreck, lake, bay, drop pad
+        MpDrawWorld(true);       // 1.42: the theatre's marquee
         m_context->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
         m_context->OMSetDepthStencilState(nullptr, 0);
     }
@@ -2650,11 +2667,13 @@ namespace XiWorld
         if (m_gamebar) { DrawGamebarPanel(); return; }
         if (m_controlsCard) { DrawControlsCard(); return; }   // 1.41.3
         if (m_questPanel) { DrawQuestPanel(); return; }   // 1.41 quests
+        if (m_mpPanel) { DrawMpPanel(); return; }         // 1.42 multiplayer
         if (m_quiz.open) { DrawQuiz(); return; }
         if (m_relicPuzzle.open) { DrawQuestPrompt(); DrawRelicPuzzle(); return; }
         if (m_fishing.open) { DrawQuestPrompt(); DrawFishingHud(); return; }
         if (m_cityMenu) DrawCityMenuPanel();
         DrawQueueTags();
+        MpDrawTags();       // 1.42: names, phrases and emotes over the other players
         DrawPlayerTag();
         DrawQuestTracker();
         DrawQuestPrompt();

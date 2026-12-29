@@ -9,7 +9,7 @@
 //   Arrow keys   D-pad            Tab          View             Enter       Menu
 //   Shift        left stick click T / middle button  right stick click
 //   Click the window to capture the mouse, Esc or Alt to let it go. F11 or Alt+Enter: full screen.
-//   Home: re-centre the VR headset.  F2: your profile (Muse name and avatar, 1.39).  J: quests (1.41).
+//   Home: re-centre the VR headset.  F2: your profile (Muse name and avatar, 1.39).  J: quests (1.41).  F4: multiplayer (1.42).
 //   Delete removes what XiRo holds or has selected, Ctrl+Z brings it back, 1-3 answer the Lore Quiz.
 #pragma once
 
@@ -19,7 +19,7 @@ namespace XiWorld
 {
     bool IsXboxConsole();
 
-    enum KeyShortcut : int { KeyUndo, Key1, Key2, Key3, KeyDelete, KeyProfile, KeyQuests };
+    enum KeyShortcut : int { KeyUndo, Key1, Key2, Key3, KeyDelete, KeyProfile, KeyQuests, KeyMultiplayer };
 
     class KeyboardMouse
     {
@@ -44,6 +44,8 @@ namespace XiWorld
         void SetPointerFree(bool on) { m_pointerFree = on; if (on && m_captured) Release(); }   // the browser's pointer
         std::vector<wchar_t> TakeChars() { std::vector<wchar_t> v; v.swap(m_chars); return v; }
         std::vector<int> TakeShortcuts() { std::vector<int> v; v.swap(m_shortcuts); return v; }
+
+        bool KeyHeld(winrt::Windows::System::VirtualKey key) const { return !m_typing && Down(key); }   // 1.42: push-to-talk
 
     private:
         bool Down(winrt::Windows::System::VirtualKey key) const;

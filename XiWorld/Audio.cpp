@@ -88,6 +88,7 @@ namespace XiWorld
     {
         if (m_graph) { m_graph.Stop(); m_graph.Close(); }
         for (auto& v : m_voices) if (v) { v->DestroyVoice(); v = nullptr; }
+        StopAllPlayerVoices();
         if (m_master) { m_master->DestroyVoice(); m_master = nullptr; }
         if (m_xaudio) { m_xaudio->Release(); m_xaudio = nullptr; }
     }
@@ -111,6 +112,9 @@ namespace XiWorld
             {
                 if (FAILED(m_xaudio->CreateSourceVoice(&v, &fmt))) v = nullptr;
             }
+            XAUDIO2_VOICE_DETAILS details{};
+            m_master->GetVoiceDetails(&details);
+            m_masterChannels = details.InputChannels;
         }
 
 #ifndef XI_DESKTOP
@@ -278,6 +282,8 @@ namespace XiWorld
                 co_return;
             }
 
+            m_graphRate = m_graph.EncodingProperties().SampleRate();
+            m_graphChannels = std::max<uint32_t>(1, m_graph.EncodingProperties().ChannelCount());
             m_frameOut = m_graph.CreateFrameOutputNode();
             inputResult.DeviceInputNode().AddOutgoingConnection(m_frameOut);
             m_graph.QuantumStarted({ this, &AudioSystem::OnQuantum });
@@ -314,5 +320,92 @@ namespace XiWorld
         float prev = m_micLevel.load();
         float smoothed = level > prev ? prev * 0.5f + level * 0.5f : prev * 0.9f + level * 0.1f;
         m_micLevel.store(smoothed);
+
+        // 1.42 player voice: mono, 16 kHz (nearest-sample resampling is fine for speech at these rates).
+        if (!m_voiceCapture.load()) return;
+        uint32_t channels = m_graphChannels, frames = count / channels;
+        double step = static_cast<double>(m_graphRate) / VoiceRate;
+        std::lock_guard<std::mutex> guard(m_captureLock);
+        for (; m_resamplePos < frames; m_resamplePos += step)
+        {
+            uint32_t f = static_cast<uint32_t>(m_resamplePos);
+            float mono = 0.0f;
+            for (uint32_t c = 0; c < channels; ++c) mono += samples[f * channels + c];
+            mono /= static_cast<float>(channels);
+            m_capture.push_back(static_cast<int16_t>(std::clamp(mono, -1.0f, 1.0f) * 32767.0f));
+        }
+        m_resamplePos -= frames;
+        while (m_capture.size() > static_cast<size_t>(VoiceRate)) m_capture.pop_front();   // keep at most a second
+    }
+
+    void AudioSystem::SetVoiceCapture(bool on)
+    {
+        m_voiceCapture = on;
+        if (!on)
+        {
+            std::lock_guard<std::mutex> guard(m_captureLock);
+            m_capture.clear();
+            m_resamplePos = 0.0;
+        }
+    }
+
+    bool AudioSystem::TakeVoiceChunk(std::vector<int16_t>& out, size_t samples)
+    {
+        std::lock_guard<std::mutex> guard(m_captureLock);
+        if (m_capture.size() < samples) return false;
+        out.assign(m_capture.begin(), m_capture.begin() + samples);
+        m_capture.erase(m_capture.begin(), m_capture.begin() + samples);
+        return true;
+    }
+
+    void AudioSystem::PlayPlayerVoice(uint32_t key, std::vector<int16_t> pcm, float volume, float pan)
+    {
+        if (!m_xaudio || pcm.empty()) return;
+        auto& pv = m_playerVoices[key];
+        if (!pv.voice)
+        {
+            WAVEFORMATEX fmt{};
+            fmt.wFormatTag = WAVE_FORMAT_PCM;
+            fmt.nChannels = 1;
+            fmt.nSamplesPerSec = VoiceRate;
+            fmt.wBitsPerSample = 16;
+            fmt.nBlockAlign = 2;
+            fmt.nAvgBytesPerSec = VoiceRate * 2;
+            if (FAILED(m_xaudio->CreateSourceVoice(&pv.voice, &fmt))) { pv.voice = nullptr; return; }
+            pv.voice->Start();
+        }
+        // Drop buffers XAudio2 has finished with; if a player is far behind (more than half a second), skip ahead.
+        XAUDIO2_VOICE_STATE state{};
+        pv.voice->GetState(&state, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+        while (pv.buffers.size() > state.BuffersQueued) pv.buffers.pop_front();
+        if (state.BuffersQueued >= 8) return;
+        pv.voice->SetVolume(std::clamp(volume, 0.0f, 1.0f));
+        if (m_masterChannels >= 2)
+        {
+            float l = std::sqrt(std::clamp(0.5f - pan * 0.5f, 0.0f, 1.0f)), r = std::sqrt(std::clamp(0.5f + pan * 0.5f, 0.0f, 1.0f));
+            std::vector<float> matrix(m_masterChannels, 0.0f);
+            matrix[0] = l; matrix[1] = r;
+            pv.voice->SetOutputMatrix(nullptr, 1, m_masterChannels, matrix.data());
+        }
+        pv.buffers.push_back(std::move(pcm));
+        auto const& b = pv.buffers.back();
+        XAUDIO2_BUFFER buf{};
+        buf.AudioBytes = static_cast<UINT32>(b.size() * sizeof(int16_t));
+        buf.pAudioData = reinterpret_cast<const BYTE*>(b.data());
+        if (FAILED(pv.voice->SubmitSourceBuffer(&buf))) pv.buffers.pop_back();
+    }
+
+    void AudioSystem::StopPlayerVoice(uint32_t key)
+    {
+        auto it = m_playerVoices.find(key);
+        if (it == m_playerVoices.end()) return;
+        if (it->second.voice) it->second.voice->DestroyVoice();   // waits until XAudio2 is done with the buffers
+        m_playerVoices.erase(it);
+    }
+
+    void AudioSystem::StopAllPlayerVoices()
+    {
+        for (auto& [key, pv] : m_playerVoices) if (pv.voice) pv.voice->DestroyVoice();
+        m_playerVoices.clear();
     }
 }
