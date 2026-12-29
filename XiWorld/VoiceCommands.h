@@ -20,10 +20,13 @@ namespace XiWorld
         Undo, DeletePart, SelectThat, SelectNext, SelectPrevious, SelectNone,
         // The theatre (videos on an extra-large screen wall, or all around you)
         OpenTheater, PauseVideo, PlayVideo, NextVideo, PreviousVideo, ImmersiveView, ScreenView, NextFormat, CloseTheater,
+        // 1.41.4: bring up the Gamebar and the controls menu by voice (and close them)
+        OpenGamebar, CloseGamebar, OpenControls, CloseControls,
         // Talking with XiRo
         CancelTask, Help, Hello, ThankYou,
         // Tasks XiRo carries out by itself
         GoStore, GoRange, GoTrees, GoCars, GoHome, GetFruit, HitTargets,
+        GoPlace,   // 1.41.4: the quest places and objects, by name (Tasks.cpp GoToPlace)
         TagDeer, TagBear, TagLion, TagTiger, TagMonkey, ChopTree,
         // Xi World: XiRo's home ground (the street) and its city menu
         XiWorld, CityMenu, CloseCityMenu, CityPlace,

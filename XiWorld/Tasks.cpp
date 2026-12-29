@@ -65,7 +65,6 @@ namespace XiWorld
         case VoiceCommand::ThrowStar:     return L"Ninja star!";
         case VoiceCommand::Undo:          return L"Undone.";
         case VoiceCommand::DeletePart:    return L"Removed.";
-        case VoiceCommand::CalibrateHands:return L"Hold your hands still for a moment.";
         case VoiceCommand::OpenTheater:   return L"Lights down. Enjoy the show.";
         case VoiceCommand::PauseVideo:    return L"Paused.";
         case VoiceCommand::PlayVideo:     return L"Rolling.";
@@ -75,9 +74,13 @@ namespace XiWorld
         case VoiceCommand::ScreenView:    return L"On the big screen.";
         case VoiceCommand::NextFormat:    return L"Trying another format.";
         case VoiceCommand::CloseTheater:  return L"Theater closed.";
+        case VoiceCommand::OpenGamebar:   return L"Here's the Gamebar.";
+        case VoiceCommand::CloseGamebar:  return L"Gamebar closed.";
+        case VoiceCommand::OpenControls:  return L"Here are the controls.";
+        case VoiceCommand::CloseControls: return L"Controls closed.";
         case VoiceCommand::CancelTask:    return L"Okay, cancelled.";
         case VoiceCommand::Help:          return L"I can go to the store, get you a fruit, hit the targets, tag the deer, "
-                                                 L"chop a tree, build the city in Xi World, or open the theater. Say stop to cancel.";
+                                                 L"chop a tree, build the city in Xi World, go to the ferry, the vault or any quest spot, or open the theater or the Gamebar. Say stop to cancel.";
         case VoiceCommand::Hello:         return L"Hi! XiRo here, ready when you are.";
         case VoiceCommand::ThankYou:      return L"Any time.";
         default:                          return L"";
@@ -128,6 +131,68 @@ namespace XiWorld
             if (d < bestD) { bestD = d; best = i; }
         }
         return best;
+    }
+
+    // 1.41.4: "go to the ferry", "go to the vault" and the rest. The places are the quest spots in Quests.cpp
+    // and QuestsAdvanced.cpp (kept in step with them here); the hidden ones (emblems, later clues, the X)
+    // are left out so the hunts stay hunts. Objects go to the nearest one.
+    void Renderer::GoToPlace(std::wstring const& heard)
+    {
+        std::wstring h = heard;
+        for (auto& c : h) c = static_cast<wchar_t>(towlower(c));
+        auto has = [&](const wchar_t* w) { return h.find(w) != std::wstring::npos; };
+        struct Place { const wchar_t* key; XMFLOAT3 pos; float stop; const wchar_t* what; const wchar_t* saying; };
+        static const Place Places[] = {
+            { L"riddle",   { -3.5f, 0.0f, 5.0f },   1.2f, L"the riddle post",   L"Walking to the riddle post." },
+            { L"post",     { -3.5f, 0.0f, 5.0f },   1.2f, L"the riddle post",   L"Walking to the riddle post." },
+            { L"ferry",    { -40.0f, 0.0f, 6.0f },  5.0f, L"the Star Ferry",    L"Heading to the Star Ferry." },
+            { L"pylon",    { 38.0f, 0.0f, 12.0f },  2.0f, L"the pylon",         L"Going to the Resonance Pylon." },
+            { L"peak",     { 0.0f, 0.0f, -46.0f },  4.0f, L"the Peak",          L"Climbing up to the Peak." },
+            { L"lantern",  { 0.0f, 0.0f, -46.0f },  4.0f, L"the Peak",          L"Going to the lantern on the Peak." },
+            { L"wreck",    { 33.0f, 0.0f, -40.0f }, 3.5f, L"the wreck",         L"Heading to the Kai Tak wreck." },
+            { L"package",  { 0.0f, 0.0f, 54.0f },   1.2f, L"the package",       L"Going to the courier package." },
+            { L"pad",      { 0.0f, 0.0f, -56.0f },  2.0f, L"the drop pad",      L"Going to the drop pad." },
+            { L"gauntlet", { 25.0f, 0.0f, 47.0f },  1.5f, L"the arena",         L"Going to the Guardian Gauntlet." },
+            { L"arena",    { 25.0f, 0.0f, 47.0f },  1.5f, L"the arena",         L"Going to the Guardian Gauntlet." },
+            { L"guardian", { 28.0f, 0.0f, 28.0f },  1.2f, L"the guardian bay",  L"Going to the guardian bay." },
+            { L"quiz",     { 3.5f, 0.0f, 11.5f },   1.2f, L"the quiz kiosk",    L"Walking to the quiz kiosk." },
+            { L"kiosk",    { 3.5f, 0.0f, 11.5f },   1.2f, L"the quiz kiosk",    L"Walking to the quiz kiosk." },
+            { L"lake",     { -27.5f, 0.0f, 36.0f }, 1.4f, L"the lake",          L"Going down to the fishing dock." },
+            { L"dock",     { -27.5f, 0.0f, 36.0f }, 1.4f, L"the lake",          L"Going down to the fishing dock." },
+            { L"vault",    { -24.0f, 0.0f, -40.0f }, 1.5f, L"the vault",        L"Heading to the Sealed Vault." },
+            { L"clue",     { -3.5f, 0.0f, 11.5f },  1.2f, L"the first clue",    L"Going to the first Treasure Trail clue." },
+            { L"treasure", { -3.5f, 0.0f, 11.5f },  1.2f, L"the first clue",    L"Going to the first Treasure Trail clue." },
+        };
+        for (auto const& p : Places)
+            if (has(p.key))
+            {
+                BeginGameTask(TaskKind::GoTo, p.what);
+                SetTaskGoal(p.pos, p.stop);
+                m_pendingReply = p.saying;
+                return;
+            }
+        auto nearest = [&](ObjectKind kind, const wchar_t* what, const wchar_t* saying, const wchar_t* missing)
+        {
+            int i = FindNearest(kind, nullptr);
+            if (i < 0) { m_pendingReply = missing; return; }
+            auto const& o = m_objects[i];
+            BeginGameTask(TaskKind::GoTo, what);
+            SetTaskGoal(XMFLOAT3(o.position.x + o.offset.x, 0.0f, o.position.z + o.offset.z), std::min(o.radius, 4.0f) + 1.0f);
+            m_pendingReply = saying;
+        };
+        if (has(L"crate") || has(L"box"))
+            nearest(ObjectKind::Crate, L"the crates", L"Going over to the crates.", L"I don't see any crates.");
+        else if (has(L"avatar") || has(L"queue") || has(L"player"))
+            nearest(ObjectKind::Avatar, L"the queue", L"Walking over to the avatars in the queue.", L"Nobody is in the queue right now.");
+        else if (has(L"city") || has(L"building"))
+            nearest(ObjectKind::City, L"the city", L"Going to the city.", L"You haven't built anything in the city yet.");
+        else if (has(L"bike"))
+        {
+            BeginGameTask(TaskKind::GoTo, L"the bike");
+            SetTaskGoal(XMFLOAT3(m_bike.pos.x, 0.0f, m_bike.pos.z), 1.2f);
+            m_pendingReply = L"Walking over to the bike.";
+        }
+        else m_pendingReply = L"I'm not sure where that is.";
     }
 
     void Renderer::HandleTaskVoice(VoiceCommand command)

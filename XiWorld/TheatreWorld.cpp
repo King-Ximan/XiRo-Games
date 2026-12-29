@@ -38,6 +38,8 @@ namespace XiWorld
         SetFlying(false);
         if (m_gamebar) CloseGamebar();
         if (m_cityMenu) CloseCityMenu();
+        if (m_controlsCard) CloseControlsCard();
+        if (m_questPanel) CloseQuestPanel();
         m_theaterYaw = 0.0f;
         m_theaterPitch = 0.06f;   // a little up, at the middle of the wall
         m_theater.Open();
@@ -70,6 +72,35 @@ namespace XiWorld
         bool opens = command == VoiceCommand::OpenTheater || command == VoiceCommand::PlayVideo;
         if (!open && !opens) m_pendingReply = L"The theater isn't open. Say theater first.";
         else if (opens && m_theater.VideoCount() == 0) m_pendingReply = L"I don't have any videos yet. Put some in the Videos folder.";
+    }
+
+    // 1.41.4: "gamebar" and "controls" by voice (voice is still off until the player turns it on).
+    void Renderer::HandleMenuVoice(VoiceCommand command)
+    {
+        switch (command)
+        {
+        case VoiceCommand::OpenGamebar:
+            if (m_theater.IsOpen()) CloseTheater();   // the Gamebar is where the theatre and the games start
+            if (m_controlsCard) CloseControlsCard();
+            if (m_questPanel) CloseQuestPanel();
+            if (m_cityMenu) CloseCityMenu();
+            if (!m_gamebar) OpenGamebar();
+            break;
+        case VoiceCommand::CloseGamebar:
+            if (m_gamebar) CloseGamebar(); else m_pendingReply = L"The Gamebar isn't open.";
+            break;
+        case VoiceCommand::OpenControls:
+            if (m_theater.IsOpen()) { m_pendingReply = L"The theater's controls are at the bottom of the screen."; break; }
+            if (m_gamebar) CloseGamebar();
+            if (m_questPanel) CloseQuestPanel();
+            if (m_cityMenu) CloseCityMenu();
+            OpenControlsCard();
+            break;
+        case VoiceCommand::CloseControls:
+            if (m_controlsCard) CloseControlsCard(); else m_pendingReply = L"The controls aren't open.";
+            break;
+        default: break;
+        }
     }
 
     void Renderer::UpdateTheaterInput(GamepadReading const& r, GamepadButtons previous, float dt)

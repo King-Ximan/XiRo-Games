@@ -1979,6 +1979,7 @@ namespace XiWorld
                 break;
             }
             if (cmd >= VoiceCommand::OpenTheater && cmd <= VoiceCommand::CloseTheater) { HandleTheaterVoice(cmd); break; }
+            if (cmd >= VoiceCommand::OpenGamebar && cmd <= VoiceCommand::CloseControls) { HandleMenuVoice(cmd); break; }
             if (m_theater.IsOpen() && cmd != VoiceCommand::Mono && cmd != VoiceCommand::Stereo && cmd != VoiceCommand::Help &&
                 cmd != VoiceCommand::HeadsetOn && cmd != VoiceCommand::HeadsetOff && cmd != VoiceCommand::Recenter)
             {
@@ -2021,6 +2022,7 @@ namespace XiWorld
                 HandleCityVoice(cmd, heard);
                 break;
             }
+            if (cmd == VoiceCommand::GoPlace) { GoToPlace(heard); break; }
             if (cmd >= VoiceCommand::CancelTask) { HandleTaskVoice(cmd); break; }
             if (cmd == VoiceCommand::SelectThat || cmd == VoiceCommand::SelectNext || cmd == VoiceCommand::SelectPrevious ||
                 cmd == VoiceCommand::SelectNone || cmd == VoiceCommand::DeletePart || cmd == VoiceCommand::Undo)

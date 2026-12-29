@@ -493,6 +493,7 @@ namespace XiWorld
         void OpenTheater();
         void CloseTheater();
         void HandleTheaterVoice(VoiceCommand command);
+        void HandleMenuVoice(VoiceCommand command);   // 1.41.4: Gamebar and controls menu by voice
         void UpdateTheaterInput(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous, float dt);
         void UpdateTheater(float dt);
         void TheaterCamera();
@@ -507,6 +508,7 @@ namespace XiWorld
         bool TaskActive() const { return m_task.kind != TaskKind::None; }
         void CancelTask();
         void BeginGameTask(TaskKind kind, const wchar_t* what);
+        void GoToPlace(std::wstring const& heard);   // 1.41.4: "go to the ferry" and the rest (Tasks.cpp)
         void SetTaskGoal(DirectX::XMFLOAT3 goal, float stopDist);
         int  TaskWalk(float dt, float& moveFwd, float& moveStrafe);   // 1 arrived, 0 walking, -1 stuck
         void UpdateTask(float dt, float& moveFwd, float& moveStrafe);
