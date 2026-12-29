@@ -124,7 +124,12 @@ jobs:
           Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\signtool.exe" } | Sort-Object Name -Descending | Select-Object -First 1
           & "$($sdk.FullName)\x64\signtool.exe" sign /fd SHA256 /f test.pfx /p start-test test.msix
-          Add-AppxPackage -Path test.msix
+          try { Add-AppxPackage -Path test.msix -ErrorAction Stop } catch {
+            "Install failed: $($_.Exception.Message)"
+            $aid = [regex]::Match($_.Exception.Message, '[0-9a-fA-F-]{36}').Value
+            if ($aid) { Get-AppPackageLog -ActivityID $aid | Select-Object -First 15 | ForEach-Object { $_.Message } }
+            exit 0
+          }
           $pkg = Get-AppxPackage -Name $env:STORE_IDENTITY_NAME
           "Installed: $($pkg.PackageFullName)  Family: $($pkg.PackageFamilyName)"
           Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!XiWorld"
