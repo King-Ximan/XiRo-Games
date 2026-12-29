@@ -175,7 +175,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     g_ready = true;
     XiCrash::Event("Startup finished (%ls).", g_renderer->GpuKind());
     if (HasArg(argc, argv, L"--quest-selftest")) g_renderer->StartQuestSelfTest();
-    if (HasArg(argc, argv, L"--places-gallery")) g_renderer->StartPlacesGallery();   // 1.43: a picture of every quest place and the animals (build check)
+    if (HasArg(argc, argv, L"--places-gallery")) g_renderer->StartPlacesGallery();
+    if (HasArg(argc, argv, L"--wall-web-test")) g_renderer->StartWallWebTest();   // 1.43: the browser on the theatre wall (build check)   // 1.43: a picture of every quest place and the animals (build check)
     if (HasArg(argc, argv, L"--open-controls")) g_renderer->OpenControlsCardForTest();   // 1.41.3: start test of the controls card   // 1.41: plays the seven quests by itself (build check)
 
     if (!windowed) XiWorld::ToggleFullScreen();   // full screen like a game; F11 or Alt+Enter for a window

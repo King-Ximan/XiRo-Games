@@ -7,9 +7,17 @@ namespace XiWorld
 {
     void Renderer::UpdateKeyboard()
     {
-        m_keys.SetTyping(m_web.IsOpen() || ProfileTyping());
+#ifdef XI_DESKTOP
+        bool wallTyping = WallWebTyping();   // 1.43: the theatre wall's browser bar, or a text box on its page
+#else
+        bool wallTyping = false;
+#endif
+        m_keys.SetTyping(m_web.IsOpen() || ProfileTyping() || wallTyping);
         auto typed = m_keys.TakeChars();
         if (ProfileTyping()) for (wchar_t c : typed) ProfileTypeChar(c);   // 1.39: the Muse name
+#ifdef XI_DESKTOP
+        else if (wallTyping) for (wchar_t c : typed) WallWebChar(c);
+#endif
         auto keys = m_keys.TakeShortcuts();
         for (int k : keys) if (k == KeyProfile && !m_web.IsOpen() && !m_profileSetup && !QuestTakesController()) OpenProfileSetup();   // F2
         // 1.41: J opens and closes the quest list; 1-3 answer the Lore Quiz.

@@ -10,6 +10,7 @@
 #include "KeyboardMouse.h"
 #include "XrHeadset.h"
 #include "WebBrowser.h"
+#include "WallBrowser.h"
 #include "Quadruped.h"
 
 namespace XiWorld
@@ -264,7 +265,8 @@ namespace XiWorld
 #ifdef XI_DESKTOP
         // Windows PC desktop build (XiWorld.exe): the game draws straight into a plain window.
         void Initialize(HWND window);
-        bool OnWindowMessage(UINT msg, WPARAM wp, LPARAM lp) { return m_keys.OnMessage(msg, wp, lp); }
+        bool OnWindowMessage(UINT msg, WPARAM wp, LPARAM lp) { if (WallWebMessage(msg, wp, lp)) return true; return m_keys.OnMessage(msg, wp, lp); }
+        void StartWallWebTest();   // 1.43: --wall-web-test, the build check for the browser on the theatre wall
         const wchar_t* GpuKind() const { return m_softwareGpu ? L"software renderer" : L"graphics device"; }
 #else
         // 1.32: the app runs on XAML; the game draws into a SwapChainPanel under the web browser.
@@ -534,6 +536,22 @@ namespace XiWorld
         void CreateScreenQuad();
         void DrawTheatre(float eye);
         void DrawTheaterHud();
+        // 1.43: the browser on the theatre's extra-large wall, with its small search and control bar (PC; TheatreWorld.cpp).
+#ifdef XI_DESKTOP
+        bool WebWall() const { return m_wallWebOn; }
+        void ToggleWallWeb();
+        bool WallWebInput(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous, float dt);
+        void UpdateWallWeb(float dt);
+        void DrawWallWebBar();
+        bool WallWebMessage(UINT msg, WPARAM wp, LPARAM lp);
+        bool WallWebTyping() const { return m_theater.IsOpen() && m_wallWebOn && (m_wallBarFocus || m_wallWeb.PageTyping()); }
+        void WallWebChar(wchar_t c);
+        void WallWebSubmit();
+        void WallBarPress(int item);
+        bool WallPagePoint(float mx, float my, double& px, double& py) const;
+#else
+        bool WebWall() const { return false; }
+#endif
 
         // XiRo talks back and carries out tasks (Tasks.cpp).
         void Say(std::wstring const& text);
@@ -856,6 +874,22 @@ namespace XiWorld
         Theater m_theater;                // the theatre (TheatreWorld.cpp)
         float m_theaterYaw = 0.0f, m_theaterPitch = 0.06f;
         winrt::com_ptr<ID3D11Buffer> m_screenVB, m_screenIB;   // the theatre's screen
+#ifdef XI_DESKTOP
+        // 1.43: the browser on the theatre wall.
+        WallBrowser m_wallWeb;
+        bool  m_wallWebOn = false;        // the wall shows the browser (View or Tab switches back to the video)
+        bool  m_wallBarFocus = false;     // typing into the bar's search / address box
+        std::wstring m_wallBarText;
+        float m_wallBarShow = 0.0f;       // the bar shows while the pointer or a button was used in the last seconds
+        float m_wallMouseX = -1.0f, m_wallMouseY = -1.0f;
+        D2D1_RECT_F m_wallBarRects[6]{};   // back, forward, reload, the box, play / pause, back to the video
+        bool  m_wallBarDrawn = false;
+        winrt::com_ptr<ID3D11Texture2D> m_wallTex;
+        winrt::com_ptr<ID3D11ShaderResourceView> m_wallSrv;
+        uint32_t m_wallTexW = 0, m_wallTexH = 0, m_wallSerial = 0;
+        int   m_wallTest = -1;            // --wall-web-test: 0 waiting for the page's picture, 1 search sent
+        float m_wallTestTime = 0.0f;
+#endif
         XrHeadset m_xr;                   // 1.31: OpenXR headset on a PC
         bool  m_xrPass = false;           // drawing an eye for the headset now
         // 1.37: VR hand controllers (VrHands.cpp).

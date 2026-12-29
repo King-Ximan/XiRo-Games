@@ -1380,7 +1380,11 @@ namespace XiWorld
         // in the page on the Xbox). View closes it.
         m_web.Layout(m_mode == StereoMode::SideBySide ? 1 : m_mode == StereoMode::TopBottom ? 2 : 0);
         if (m_web.TakeClosed()) m_actionLabel = L"Browser closed", m_actionLabelTime = 1.5f;
+#ifdef XI_DESKTOP
+        m_keys.SetPointerFree(m_web.IsOpen() || (m_theater.IsOpen() && m_wallWebOn));   // 1.43: the pointer clicks the wall's page
+#else
         m_keys.SetPointerFree(m_web.IsOpen());
+#endif
         if (m_web.IsOpen())
         {
             m_keys.SetTyping(true);

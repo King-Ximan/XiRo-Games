@@ -160,6 +160,26 @@ jobs:
           Copy-Item $log smoke\places-gallery-log.txt -ErrorAction SilentlyContinue
           Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places|Graphics' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }
           if (-not (Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places gallery: PASS' -Quiet)) { Write-Error "places gallery did not finish"; exit 1 }
+          # 1.43: the browser on the theatre's extra-large wall: a test page must reach the wall, then a search goes out from the bar.
+          $log = "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','75','--wall-web-test' -PassThru
+          $shot = $false
+          $deadline = (Get-Date).AddSeconds(100)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $fs = [System.IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+              $text = (New-Object System.IO.StreamReader($fs)).ReadToEnd(); $fs.Close()
+            } catch { continue }
+            if (-not $shot -and $text -match 'Wall browser test: (PASS|FAIL|SKIPPED)') { Start-Sleep -Seconds 1; Shot 'wall-browser'; $shot = $true }
+            if ($text -match 'after the search') { Start-Sleep -Seconds 1; Shot 'wall-browser-search'; break }
+          }
+          if (-not $p.WaitForExit(40000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item $log smoke\wall-browser-log.txt -ErrorAction SilentlyContinue
+          Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser|Theatre|CRASH' -ErrorAction SilentlyContinue | ForEach-Object { "wall browser: " + $_.Line } | Tee-Object smoke\result.txt -Append
+          if (Select-String -Path smoke\wall-browser-log.txt -Pattern '!! CRASH' -Quiet) { Write-Error "Crash with the browser on the theatre wall"; exit 1 }
+          if (-not (Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser test: (PASS|SKIPPED)' -Quiet)) { Write-Error "The theatre wall browser test did not pass"; exit 1 }
           Copy-Item smoke\first-start-log.txt smoke\this-run.txt -ErrorAction SilentlyContinue
           Copy-Item smoke\first-start.png smoke\screenshot-15s.png -ErrorAction SilentlyContinue
 
