@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- © 2026 King Ximan. All rights reserved.
+     XiWorld for Windows PC: built as a plain desktop program, XiWorld.exe, that runs by
+     double-click with no install. XI_DESKTOP: a normal window (AppDesktop.cpp) instead of XAML, saves in %LOCALAPPDATA%\XiWorld, the
+     game's files built into the exe (XiWorld.rc), and the C++ runtime linked in so nothing else is needed. -->
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\packages\Microsoft.Windows.CppWinRT.2.0.240405.15\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.240405.15\build\native\Microsoft.Windows.CppWinRT.props')" />
+  <PropertyGroup Label="Globals">
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <ProjectGuid>{6C2E9B1A-4F3D-4E8B-9A57-2D1C0B7E5F31}</ProjectGuid>
+    <ProjectName>XiWorldPC</ProjectName>
+    <RootNamespace>XiWorldPC</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
+    <WindowsTargetPlatformVersion Condition=" '$(WindowsTargetPlatformVersion)' == '' ">10.0.22621.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup>
+    <TargetName>XiWorld</TargetName>
+    <IntDir>$(Platform)\$(Configuration)\obj\</IntDir>
+    <OutDir>$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)pch.pch</PrecompiledHeaderOutputFile>
+      <WarningLevel>Level4</WarningLevel>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj /permissive- /utf-8</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(IntDir);$(MSBuildThisFileDirectory);$(MSBuildThisFileDirectory)..\XiWorld;$(MSBuildThisFileDirectory)..\Shared;$(MSBuildThisFileDirectory)..\packages\OpenXR.Headers.1.0.10.2\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>XI_DESKTOP;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>windowsapp.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;xaudio2.lib;user32.lib;shell32.lib;ole32.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Manifest>
+      <AdditionalManifestFiles>XiWorld.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
+    <FxCompile>
+      <ShaderModel>4.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <ObjectFileOutput />
+      <HeaderFileOutput>$(IntDir)%(Filename).h</HeaderFileOutput>
+      <VariableName>g_%(Filename)</VariableName>
+    </FxCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- The C++ runtime is linked into the exe, so a fresh PC needs no Visual C++ redistributable. -->
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="..\XiWorld\pch.h" />
+    <ClInclude Include="..\XiWorld\Renderer.h" />
+    <ClInclude Include="..\XiWorld\Audio.h" />
+    <ClInclude Include="..\XiWorld\VoiceCommands.h" />
+    <ClInclude Include="..\XiWorld\Speech.h" />
+    <ClInclude Include="..\XiWorld\KeyboardMouse.h" />
+    <ClInclude Include="..\XiWorld\XrHeadset.h" />
+    <ClInclude Include="..\XiWorld\WebBrowser.h" />
+    <ClInclude Include="..\Shared\CrashLog.h" />
+    <ClInclude Include="..\Shared\XrControllers.h" />
+    <ClInclude Include="..\XiWorld\Platform.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="XiVersion.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\XiWorld\pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\XiWorld\Renderer.cpp" />
+    <ClCompile Include="..\XiWorld\Audio.cpp" />
+    <ClCompile Include="..\XiWorld\VoiceCommands.cpp" />
+    <ClCompile Include="..\XiWorld\Speech.cpp" />
+    <ClCompile Include="..\XiWorld\Tasks.cpp" />
+    <ClCompile Include="..\XiWorld\Settings.cpp" />
+    <ClCompile Include="..\XiWorld\CityBuilder.cpp" />
+    <ClCompile Include="..\XiWorld\Vehicles.cpp" />
+    <ClCompile Include="..\XiWorld\RobotPose.cpp" />
+    <ClCompile Include="..\XiWorld\Graphics.cpp" />
+    <ClCompile Include="..\XiWorld\Gamebar.cpp" />
+    <ClCompile Include="..\XiWorld\Keyboard.cpp" />
+    <ClCompile Include="..\XiWorld\ControlsCard.cpp" />
+    <ClCompile Include="..\XiWorld\KeyboardMouse.cpp" />
+    <ClCompile Include="..\XiWorld\XrHeadset.cpp" />
+    <ClCompile Include="..\XiWorld\WebBrowser.cpp" />
+    <ClCompile Include="..\XiWorld\VrHands.cpp" />
+    <ClCompile Include="..\XiWorld\BrowserXr.cpp" />
+    <ClCompile Include="..\Shared\CrashLog.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\Shared\XrControllers.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\XiWorld\Platform.cpp" />
+    <ClCompile Include="..\XiWorld\Profiles.cpp" />
+    <ClCompile Include="..\XiWorld\Quests.cpp" />
+    <ClCompile Include="..\XiWorld\QuestsAdvanced.cpp" />
+    <ClCompile Include="AppDesktop.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <FxCompile Include="..\XiWorld\VertexShader.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\SkinnedVertexShader.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\PostVS.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\BloomPS.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\CompositePS.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\PixelShader.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\XiWorld\XrCopyPS.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="XiWorld.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+    <None Include="XiWorld.manifest" />
+    <Image Include="XiWorld.ico" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+    <Import Project="..\packages\Microsoft.Windows.CppWinRT.2.0.240405.15\build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.240405.15\build\native\Microsoft.Windows.CppWinRT.targets')" />
+  </ImportGroup>
+  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <ErrorText>This project needs NuGet packages. Restore NuGet packages for XiWorldPC.sln. Missing: {0}.</ErrorText>
+    </PropertyGroup>
+    <Error Condition="!Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.240405.15\build\native\Microsoft.Windows.CppWinRT.props')" Text="$([System.String]::Format('$(ErrorText)', 'Microsoft.Windows.CppWinRT'))" />
+    <Error Condition="!Exists('..\packages\OpenXR.Headers.1.0.10.2\include\openxr\openxr.h')" Text="$([System.String]::Format('$(ErrorText)', 'OpenXR.Headers 1.0.10.2'))" />
+    <Error Condition="!Exists('..\packages\OpenXR.Loader.1.0.10.2\native\x64\release\bin\openxr_loader.dll')" Text="$([System.String]::Format('$(ErrorText)', 'OpenXR.Loader 1.0.10.2 (desktop x64 loader)'))" />
+  </Target>
+</Project>

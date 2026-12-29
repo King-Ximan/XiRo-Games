@@ -29,7 +29,7 @@
 #include <string>
 #include <thread>
 #ifdef XI_DESKTOP
-namespace XiPlatform { std::wstring LocalFolder(); std::wstring DesktopVersion(); }   // XiWorld PC Platform.cpp
+namespace XiWorld { std::wstring LocalFolder(); std::wstring DesktopVersion(); }   // XiWorld PC Platform.cpp
 #endif
 
 #include <winrt/Windows.Foundation.h>
@@ -735,7 +735,7 @@ namespace XiCrash
         bool xbox = false;
 #ifdef XI_DESKTOP
         // The Windows PC desktop build (XiWorld.exe) has no package: %LOCALAPPDATA%\XiWorld\Logs (Platform.cpp).
-        try { logs = XiPlatform::LocalFolder() + L"\\Logs"; version = XiPlatform::DesktopVersion(); pfn = L"none (Windows PC desktop build, XiWorld.exe)"; } catch (...) {}
+        try { logs = XiWorld::LocalFolder() + L"\\Logs"; version = XiWorld::DesktopVersion(); pfn = L"none (Windows PC desktop build, XiWorld.exe)"; } catch (...) {}
         if (!logs.empty()) wcsncpy_s(g_crashLogPath, logs.c_str(), _TRUNCATE);
 #else
         try

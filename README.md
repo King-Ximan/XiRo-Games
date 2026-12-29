@@ -5,14 +5,16 @@ mouse, an Xbox controller or a PC VR headset through OpenXR) and Xbox in Develop
 
 | Game | Folder | Builds | Releases |
 | --- | --- | --- | --- |
+| XiWorld (PC) | `XiWorld/`, `XiWorldPC/` | `.github/workflows/build-xiworld.yml` | `xiworld-v<version>` |
 | XiRo: Lantern Over Victoria | `Lantern/` | `.github/workflows/build-lantern.yml` | `lantern-v<version>` |
 | XiRo: Redline | `Redline/` | `.github/workflows/build-redline.yml` | `redline-v<version>` |
 | XiRo: Sentinel | `Sentinel/` | `.github/workflows/build-sentinel.yml` | `sentinel-v<version>` |
 
+XiWorld is the hub: hold Tab (View on a controller) for its Gamebar, which opens the other three games.
 `Shared/` holds the crash log and VR controller code the games share. Each game's README says how
 to install it on a PC (`tools/Install-<Game>-on-PC.cmd`) or an Xbox, and how to play.
 
-Every build of `main` publishes a release named after the version in the game's
-`Package.appxmanifest`. Bump that version for a new release.
+Every build of `main` publishes a test release (pre-release) named after the version in the game's
+`Package.appxmanifest` (XiWorld: `XiWorldPC/XiVersion.h`). Bump that version for a new release.
 
 © 2026 King Ximan. All rights reserved. The code is public to read; it is not open source.

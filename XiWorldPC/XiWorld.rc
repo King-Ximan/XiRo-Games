@@ -1,0 +1,44 @@
+// © 2026 King Ximan. All rights reserved.
+// XiWorld for Windows PC: the icon, the version, and the game's own files built into XiWorld.exe
+// (read by XiWorld/Platform.cpp: Assets\xiro.bin is the resource XIRO_BIN, and so on).
+#include <windows.h>
+#include "resource.h"
+
+#include "XiVersion.h"   // the workflow rewrites it from the version below
+
+IDI_XIWORLD ICON "XiWorld.ico"
+
+XIRO_BIN       RCDATA "..\\XiWorld\\Assets\\xiro.bin"
+SWORD_BIN      RCDATA "..\\XiWorld\\Assets\\sword.bin"
+DESTINY_AVATAR_PNG RCDATA "..\\XiWorld\\Assets\\destiny_avatar.png"
+// OpenXR loader (Khronos, Apache 2.0) for the PC headset; written next to the saves and loaded only when "headset on".
+OPENXR_LOADER_DLL RCDATA "..\\packages\\OpenXR.Loader.1.0.10.2\\native\\x64\\release\\bin\\openxr_loader.dll"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION XI_VERSION_COMMAS
+ PRODUCTVERSION XI_VERSION_COMMAS
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "King Ximan"
+            VALUE "FileDescription", "XiWorld"
+            VALUE "FileVersion", XI_VERSION_TEXT
+            VALUE "InternalName", "XiWorld"
+            VALUE "LegalCopyright", "\251 2026 King Ximan. All rights reserved."
+            VALUE "OriginalFilename", "XiWorld.exe"
+            VALUE "ProductName", "XiWorld"
+            VALUE "ProductVersion", XI_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
