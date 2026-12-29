@@ -443,6 +443,7 @@ namespace XiWorld
         bool m_mpVoiceChat = false, m_mpVoiceOpenMic = false, m_mpMeVoiceMuted = false, m_mpTalking = false;
         int  m_mpVoiceSeq = 0;
         int  m_mpPosesSent = 0;   // self-test diagnostics
+        bool m_mpTestHeardSay = false;   // self-test: the other copy's phrase arrived
         std::wstring m_mpVoiceNames;                    // the names last given to voice commands (joined)
         int  MpTypeLength() const;
         void MpTypeDone();

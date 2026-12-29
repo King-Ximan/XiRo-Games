@@ -868,6 +868,7 @@ namespace XiWorld
             if (id == m_mpYou) { m_mpMyBubble = m_mpPhrases[static_cast<size_t>(k)]; m_mpMyBubbleTime = 4.0f; return; }
             auto it = m_mpPlayers.find(id);
             if (it == m_mpPlayers.end() || it->second.muted) return;
+            if (m_mpSelfTest) m_mpTestHeardSay = true;
             it->second.bubble = m_mpPhrases[static_cast<size_t>(k)];
             it->second.bubbleTime = 4.0f;
             m_audio.Play(Sound::Ding, 0.25f);
@@ -1984,7 +1985,7 @@ namespace XiWorld
         case 3:   // walking in a circle; the other's moves must arrive
         {
             RemotePlayer* o = other();
-            if (o && o->poses >= 15)
+            if (o && o->poses >= (host ? 15 : 6))   // a copy behind the other window gets few frames, so it sends fewer moves
             {
                 XiCrash::Event("MP self-test: %d poses from the other player; last at %.2f, %.2f; %d sent.", o->poses, o->pos.x, o->pos.z, m_mpPosesSent);
                 s = 4;
@@ -2036,8 +2037,9 @@ namespace XiWorld
             s = 11;
             m_mpTestMark = m_mpTestTime;
             break;
-        case 11:
-            if (m_mpTestTime - m_mpTestMark > (host ? 2.0f : 4.0f))   // the host goes first
+        case 11:  // the host waits for the guest's phrase (the guest is done in the room), then goes first
+            if (host ? ((m_mpTestHeardSay && m_mpTestTime - m_mpTestMark > 1.0f) || m_mpTestTime - m_mpTestMark > 90.0f)
+                     : m_mpTestTime - m_mpTestMark > 10.0f)
             {
                 MpLeave(nullptr);
                 MpJoinWorld(host ? L"" : L"Destiny");
