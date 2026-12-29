@@ -10,6 +10,7 @@
 #include "KeyboardMouse.h"
 #include "XrHeadset.h"
 #include "WebBrowser.h"
+#include "Quadruped.h"
 
 namespace XiWorld
 {
@@ -85,6 +86,8 @@ namespace XiWorld
         float wanderTimer = 0.0f;
         float walkSpeed = 0.0f;
         float walkBob = 0.0f;
+        int   rigSpecies = -1;          // 1.43: a four-legged animal that walks with real bending legs (Quad::Species)
+        int   rig = -1;                 // its rig in m_animalRigs
     };
 
     // A thrown ninja star.
@@ -250,6 +253,10 @@ namespace XiWorld
     };
     std::vector<Piece> JaguarPieces(bool seated);   // Destiny's jaguar, seated as in her picture or standing
     std::vector<Piece> HoloFigurePieces();
+    // 1.43: a sparkle from a quest moment (an emblem found, a strike, a catch), drawn as a glowing bead.
+    struct QuestSpark { DirectX::XMFLOAT3 pos{}, vel{}, colour{}; float life = 0.0f, max = 1.0f; };
+    std::vector<Piece> JaguarFacePieces();                              // 1.43: hung on the rig's head
+    std::vector<Piece> JaguarSpotPieces(DirectX::XMFLOAT3 halfSize);    // 1.43: rosettes on the rig's body
 
     class Renderer
     {
@@ -274,6 +281,7 @@ namespace XiWorld
         void OnResize();
         void Update();
         void Render();
+        void StartPlacesGallery();             // 1.43: --places-gallery visits every place for the build check's pictures
         void Present();
         void Trim();
         void SaveOnSuspend() {}   // nothing to keep when the app is put away
@@ -477,6 +485,32 @@ namespace XiWorld
         void LoadGunStock();
         void ClearColor(float clear[4]) const;
         void DrawRobot();
+        // 1.43: places (Places.cpp): each quest opens into its own updated-graphics environment.
+        void DetectGraphics();
+        void LoadGraphicsSetting();
+        void SaveGraphicsSetting();
+        void CycleGraphicsSetting();
+        std::wstring GraphicsSettingText() const;
+        static int QuestPlace(int quest);
+        int  PlayingQuest() const;
+        int  WantedPlace() const;
+        void UpdatePlaces(float dt);
+        void LeaveQuestPlace();
+        static float MatForColour(DirectX::XMFLOAT3 c, float emissive);
+        void DrawPlace(float eye);
+        void DrawPlaceScenery(int place);
+        void DrawPlaceFade();
+        void QuestBurst(DirectX::XMFLOAT3 at, DirectX::XMFLOAT3 colour, int count, float speed);
+        void UpdateQuestSparks(float dt);
+        void DrawQuestSparks();
+        void PlacesGalleryStep(float dt);
+        // 1.43: four-legged bodies (AnimalRigs.cpp).
+        bool PerroBody() const { return EffectiveAvatar() == L"perro"; }
+        bool AnimalBody() const { return JaguarBody() || PerroBody(); }
+        void DrawAnimalAvatar();
+        void UpdateAnimalRig(SceneObject& o, float dt);
+        bool DrawAnimalRig(SceneObject const& o, float mode, float glowBoost);
+        void DrawQuadShapes(Quad::Rig const& rig, float mode, float glow, DirectX::XMFLOAT3 const* tint);
         void DrawMesh(ID3D11Buffer* vb, ID3D11Buffer* ib, DXGI_FORMAT indexFormat,
                       UINT startIndex, UINT indexCount,
                       DirectX::FXMMATRIX world, DirectX::XMFLOAT3 color,
@@ -722,6 +756,26 @@ namespace XiWorld
         winrt::com_ptr<ID2D1Bitmap1> m_avatarIcon;
         ID2D1DeviceContext* m_avatarIconContext = nullptr;
         std::vector<Piece> m_jaguarBody;
+        // 1.43: real four-legged movement (Quadruped.h, AnimalRigs.cpp).
+        int   m_place = 0;            // 1.43: the place drawn now (0 the landing world)
+        float m_placeFade = 0.0f;     // black fade between places, 0..1
+        int   m_gfxSetting = 0;       // 0 Auto, 1 High, 2 Low, 3 Classic (graphics.txt)
+        bool  m_gfxAutoLow = false;
+        std::wstring m_gfxWhy;
+        bool  m_richDraw = false;     // inside a place: hologram and plain parts are drawn solid with real materials
+        std::vector<QuestSpark> m_sparks;
+        int   m_galleryPlace = -1, m_galleryStep = -1;
+        float m_galleryTimer = 0.0f;
+        QuestProgress m_gallerySaved;
+        std::wstring m_avatarOverride; // the gallery's avatar for a picture (never saved)
+        int   m_drawPlace = 0;        // 1.43: which place's sky and light the next draws use (0 the landing world)
+        float m_drawMat = 0.0f;       // 1.43: the material of the next draw (0 the classic look)
+        bool  m_gfxHigh = true;       // 1.43: High graphics (Low on the Celeron laptop: Auto)
+        Quad::Rig m_playerRig;
+        int   m_playerRigSpecies = -1;
+        float m_playerRigTime = -1.0f;
+        std::vector<Quad::Rig> m_animalRigs;
+        std::vector<Piece> m_jaguarFace, m_jaguarSpots;
         // 1.41 quests.
         QuestProgress m_quest;
         std::wstring  m_questPlayer;               // whose progress m_quest holds

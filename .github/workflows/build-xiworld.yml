@@ -11,6 +11,7 @@ on:
       - 'XiWorldPC.sln'
       - 'Shared/**'
       - 'tools/check-no-avx.py'
+      - 'tools/quadruped-test/**'
       - '.github/workflows/build-xiworld.yml'
   pull_request:
     paths:
@@ -24,6 +25,16 @@ permissions:
   contents: write
 
 jobs:
+  # 1.43: the four-legged rig (XiWorld/Quadruped.cpp) is plain maths; its test runs on its own.
+  rig-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Four-legged movement test (walk, trot, gallop, turn, stand; paws never slide)
+        run: |
+          g++ -std=c++17 -O1 -Wall -DXI_QUAD_STANDALONE -I XiWorld tools/quadruped-test/quadruped_test.cpp XiWorld/Quadruped.cpp -o quadruped-test
+          ./quadruped-test
+
   build:
     runs-on: windows-2022
     steps:
@@ -123,6 +134,32 @@ jobs:
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\XiWorld\Avatars" | Out-Null
           Copy-Item XiWorld\Assets\Square150x150Logo.png "$env:LOCALAPPDATA\XiWorld\Avatars\me.png"
           SelfTest 'picture-selftest' "# test`nname=Tester`navatar=custom:me.png`n" 'Muse player, plays as their own picture avatar' 'tester.txt'
+          # 1.43: the places gallery visits every quest place and the animals (Perro, the jaguar); a picture of each.
+          "# gallery`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
+          New-Item -ItemType Directory -Force smoke\places | Out-Null
+          $log = "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','120','--places-gallery' -PassThru
+          $seen = @{}
+          $deadline = (Get-Date).AddSeconds(150)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            Start-Sleep -Milliseconds 400
+            try {
+              $fs = [System.IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+              $text = (New-Object System.IO.StreamReader($fs)).ReadToEnd(); $fs.Close()
+            } catch { continue }
+            foreach ($m in [regex]::Matches($text, 'Places gallery: ([a-z0-9-]+)')) {
+              $n = $m.Groups[1].Value
+              if ($n -eq 'starting' -or $n -eq 'PASS' -or $seen.ContainsKey($n)) { continue }
+              $seen[$n] = $true
+              Shot "places\$n"
+              "places gallery: $n" | Tee-Object smoke\result.txt -Append
+            }
+          }
+          if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item $log smoke\places-gallery-log.txt -ErrorAction SilentlyContinue
+          Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places|Graphics' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }
+          if (-not (Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places gallery: PASS' -Quiet)) { Write-Error "places gallery did not finish"; exit 1 }
           Copy-Item smoke\first-start-log.txt smoke\this-run.txt -ErrorAction SilentlyContinue
           Copy-Item smoke\first-start.png smoke\screenshot-15s.png -ErrorAction SilentlyContinue
 

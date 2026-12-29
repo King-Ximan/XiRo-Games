@@ -168,6 +168,11 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="XiWorld.rc" />
+    <ClCompile Include="..\XiWorld\Quadruped.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\XiWorld\AnimalRigs.cpp" />
+    <ClCompile Include="..\XiWorld\Places.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

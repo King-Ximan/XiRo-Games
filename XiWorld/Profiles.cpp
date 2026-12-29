@@ -185,6 +185,20 @@ namespace XiWorld
         return out;
     }
 
+    // 1.43: the jaguar's face and coat spots, hung on the moving head and body of the four-legged rig.
+    std::vector<Piece> JaguarFacePieces()
+    {
+        std::vector<Piece> out;
+        AddJaguarHead(out, XMFLOAT3(0, 0, 0), 0.82f);
+        return out;
+    }
+    std::vector<Piece> JaguarSpotPieces(XMFLOAT3 halfSize)
+    {
+        std::vector<Piece> out;
+        AddRosettes(out, XMFLOAT3(0, 0, 0), halfSize, 3, 10, -0.2f, 1.0f, true, 37u);
+        return out;
+    }
+
     // A hologram figure for a custom picture avatar that has no 3D model yet.
     std::vector<Piece> HoloFigurePieces()
     {
@@ -205,6 +219,7 @@ namespace XiWorld
 
     std::wstring Renderer::EffectiveAvatar() const
     {
+        if (!m_avatarOverride.empty()) return m_avatarOverride;   // 1.43: the places gallery's pictures only
         if (m_profileName.empty() || m_profileAvatar.empty()) return L"xiro";              // a guest plays as XiRo
         if (m_profileAvatar == L"jaguar" && !IsDestiny(m_profileName)) return L"xiro";   // the jaguar is Destiny's alone
         return m_profileAvatar;
@@ -214,6 +229,7 @@ namespace XiWorld
     {
         if (avatar == L"jaguar") return L"Jaguar";
         if (avatar == L"xiro") return L"XiRo robot";
+        if (avatar == L"perro") return L"XiRo Perro (four-legged robot)";
         if (avatar.rfind(L"custom:", 0) == 0) return L"Your picture (" + avatar.substr(7) + L")";
         return avatar;
     }
@@ -366,7 +382,7 @@ namespace XiWorld
     ID2D1Bitmap1* Renderer::AvatarIcon()
     {
         std::wstring avatar = EffectiveAvatar();   // 1.41: a guest shows no picture (XiRo); Destiny's picture is hers alone
-        if (avatar == L"xiro") return nullptr;
+        if (avatar == L"xiro" || avatar == L"perro") return nullptr;
         if (m_avatarIcon && m_avatarIconContext == m_d2dContext.get()) return m_avatarIcon.get();
         if (m_avatarIconFailed == avatar) return nullptr;
         m_avatarIcon = nullptr;
@@ -519,7 +535,7 @@ namespace XiWorld
         m_profileTyped = m_profileName;
         m_profileMessage.clear();
         // The avatars to choose from: the stock XiRo robot, then any pictures in the Avatars folder.
-        m_profileChoices = { L"xiro" };
+        m_profileChoices = { L"xiro", L"perro" };   // 1.43: XiRo Perro, the four-legged robot, for anyone
         try
         {
             std::wstring folder = LocalFolder() + L"\\Avatars";

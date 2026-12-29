@@ -34,6 +34,7 @@ namespace
         XMFLOAT4   params;      // x = time
         XMFLOAT4X4 lightViewProj;   // world -> shadow map
         XMFLOAT4   shadowInfo;      // x texel size, y shadows on, z no HDR target
+        XMFLOAT4   envInfo;         // 1.43: x place (0 the landing world), y quality (1 High), z material
     };
     static_assert(sizeof(SceneConstants) % 16 == 0, "constant buffer must be 16-byte aligned");
 
@@ -196,6 +197,7 @@ namespace XiWorld
         XiCrash::Gpu(m_device.get(), static_cast<int>(m_featureLevel));
         XiCrash::Event("Startup: player profile.");
         LoadProfile();
+        LoadGraphicsSetting();   // 1.43: Auto, High, Low or Classic
         XiCrash::Event("Startup: scene, robot and models.");
         CreateScene();
         XiCrash::Event("Startup: screen buffers.");
@@ -994,6 +996,7 @@ namespace XiWorld
     void Renderer::BuildStreet()
     {
         m_objects.clear();
+        m_animalRigs.clear();
         m_held = m_target = m_fetchTarget = m_aimLock = -1;
         m_citySelected = 0;
         m_cityUndo.clear();
@@ -1799,7 +1802,7 @@ namespace XiWorld
                     o.flash = 1.2f;
                 }
             }
-            if (o.kind == ObjectKind::Animal) { UpdateAnimal(o, dt); continue; }
+            if (o.kind == ObjectKind::Animal) { UpdateAnimal(o, dt); UpdateAnimalRig(o, dt); continue; }
             if (o.isStatic) continue;
             if (o.held)
             {
@@ -2119,6 +2122,8 @@ namespace XiWorld
         UpdateObjects(dt);
         UpdateStars(dt);
         UpdateQuests(dt);   // 1.41
+        UpdatePlaces(dt);   // 1.43: into and out of the quests' places
+        UpdateQuestSparks(dt);
         UpdateCamera();
         m_target = (m_held < 0) ? FindTarget() : -1;
         UpdateAim();
@@ -2364,6 +2369,9 @@ namespace XiWorld
     {
         if (m_theater.IsOpen()) { DrawTheatre(eye); return; }   // the theatre hall replaces Xi World
 
+        // 1.43: a quest's own place replaces the landing world while the quest is played.
+        if (m_place != 0) { DrawPlace(eye); return; }
+
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
 
         DrawSky();
@@ -2378,7 +2386,7 @@ namespace XiWorld
         DrawRamps();
         DrawBike();
         if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
-        else if (!JaguarBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
+        else if (!AnimalBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
         DrawStars();
 
         std::vector<std::pair<float, int>> holograms;
@@ -2415,6 +2423,7 @@ namespace XiWorld
         if (o.respawn > 0.0f) glowBoost += 2.5f * (0.5f + 0.5f * std::sin(m_time * 60.0f));   // fading out
         float mode = o.hologram ? ModeHologram : ModeSolid;
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
+        if (o.kind == ObjectKind::Animal && DrawAnimalRig(o, mode, glowBoost)) return;   // 1.43: real legs
 
         for (auto const& p : o.pieces)
         {
@@ -2430,6 +2439,8 @@ namespace XiWorld
 
     void Renderer::DrawRobot()
     {
+        // 1.43: the jaguar and XiRo Perro walk on four real bending legs.
+        if (AnimalBody()) { DrawAnimalAvatar(); return; }
         // 1.39: a player whose avatar is the jaguar walks Xi World as the jaguar.
         if (JaguarBody())
         {
@@ -2535,6 +2546,15 @@ namespace XiWorld
         c.params = XMFLOAT4(m_time, m_drawAlpha, m_drawRim, m_drawHalf);
         XMStoreFloat4x4(&c.lightViewProj, XMMatrixTranspose(XMLoadFloat4x4(&m_lightViewProj)));
         c.shadowInfo = XMFLOAT4(1.0f / 2048.0f, m_shadowsOn ? 1.0f : 0.0f, (m_hdrTex && !m_xrPass) ? 0.0f : 1.0f, 0.0f);
+        // 1.43: inside a place, hologram and plain parts are drawn solid with a real material picked from their colour.
+        float mat = m_drawMat;
+        if (m_richDraw && texture == m_whiteTexture.get() && (mode < 0.5f || (mode > 1.5f && mode < 2.5f)))
+        {
+            if (mat <= 0.0f) mat = MatForColour(color, emissive);
+            mode = 0.0f;
+            c.lightDir.w = 0.0f;
+        }
+        c.envInfo = XMFLOAT4(static_cast<float>(m_drawPlace), m_gfxHigh ? 1.0f : 0.0f, mat, 0.0f);
         m_context->UpdateSubresource(m_constantBuffer.get(), 0, nullptr, &c, 0, 0);
 
         UINT stride = sizeof(Vertex);
@@ -2579,6 +2599,7 @@ namespace XiWorld
         }
         m_d2dContext->SetTransform(D2D1::Matrix3x2F::Identity());
 
+        DrawPlaceFade();   // 1.43: the fade between places
         HRESULT hr = m_d2dContext->EndDraw();
         if (hr != D2DERR_RECREATE_TARGET) check_hresult(hr);
     }
@@ -2862,6 +2883,15 @@ namespace XiWorld
         SceneObject o;
         o.kind = ObjectKind::Animal;
         o.hologram = true;
+        switch (type)   // 1.43: these walk on four real bending legs (AnimalRigs.cpp)
+        {
+        case AnimalType::Deer:    o.rigSpecies = static_cast<int>(Quad::Species::Deer); break;
+        case AnimalType::Bear:    o.rigSpecies = static_cast<int>(Quad::Species::Bear); break;
+        case AnimalType::Lion:    o.rigSpecies = static_cast<int>(Quad::Species::Lion); break;
+        case AnimalType::Lioness: o.rigSpecies = static_cast<int>(Quad::Species::Lioness); break;
+        case AnimalType::Tiger:   o.rigSpecies = static_cast<int>(Quad::Species::Tiger); break;
+        default: break;
+        }
         o.gravity = false;
         o.home = home;
         o.wanderRadius = radius;
