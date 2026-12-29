@@ -1,0 +1,134 @@
+# Builds XiRo: Lantern Over Victoria on a Windows machine and produces a sideload package
+# (.msix + dependencies + test certificate) ready for Xbox Device Portal.
+name: Build XiRo Lantern Over Victoria
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore Lantern.sln
+
+      # Throwaway self-signed test certificate. Subject must match Publisher in Package.appxmanifest.
+      - name: Create test signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Xi4D" `
+            -KeyUsage DigitalSignature -FriendlyName "XiRo Lantern test" `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "xiro-test" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\Lantern\Lantern_TemporaryKey.pfx" -Password $pwd
+          Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\XiRo-Lantern-test.cer"
+
+      - name: Build and package (Release x64)
+        run: >
+          msbuild Lantern.sln
+          /p:Configuration=Release
+          /p:Platform=x64
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:AppxPackageDir="${{ github.workspace }}\AppPackages\\"
+          /p:PackageCertificateKeyFile=Lantern_TemporaryKey.pfx
+          /p:PackageCertificatePassword=xiro-test
+          /p:GenerateTemporaryStoreCertificate=false
+          /m
+
+      # The build artifact is a convenience copy; a full artifact store must not stop the release.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: XiRo-Lantern-xbox-package
+          retention-days: 5
+          path: |
+            AppPackages/**
+            XiRo-Lantern-test.cer
+
+      # Every build of main is published as a GitHub release named after the
+      # version in Package.appxmanifest, with one zip that holds everything
+      # Device Portal needs. Bump the version in the manifest for a new release.
+      - name: Read app version
+        id: version
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          [xml]$manifest = Get-Content Lantern\Package.appxmanifest
+          $v = $manifest.Package.Identity.Version
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Zip the console package
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Copy-Item XiRo-Lantern-test.cer AppPackages\
+          Copy-Item tools\Install-Lantern-on-PC.cmd AppPackages\
+          Copy-Item tools\Open-Lantern-Crash-Logs.cmd AppPackages\Open-Crash-Logs.cmd
+          Compress-Archive -Path AppPackages\* -DestinationPath "XiRo-Lantern-v${{ steps.version.outputs.version }}-xbox-and-pc.zip"
+          # The three files Device Portal needs, also attached on their own so nothing has to be unzipped.
+          $v = "${{ steps.version.outputs.version }}"
+          $msix = Get-ChildItem AppPackages -Recurse -Filter *.msix | Select-Object -First 1
+          $vclibs = Get-ChildItem AppPackages -Recurse -Filter Microsoft.VCLibs.x64.14.00.appx | Select-Object -First 1
+          if (-not $msix -or -not $vclibs) { throw "package or VCLibs dependency missing" }
+          Copy-Item $msix.FullName "XiRo-Lantern-v$v.msix"
+          Copy-Item $vclibs.FullName "Microsoft.VCLibs.x64.14.00.appx"
+          # The game's symbols (exe + pdb), so crash log addresses can be turned into code lines.
+          $pdb = Get-ChildItem -Recurse -Filter Lantern.pdb | Where-Object { $_.FullName -notmatch '\\AppPackages\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $exe = Get-ChildItem -Recurse -Filter Lantern.exe | Where-Object { $_.FullName -notmatch '\\AppPackages\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $pdb -or -not $exe) { Write-Warning "Lantern.pdb or Lantern.exe not found; no symbols zip" } else {
+          Compress-Archive -Path $exe.FullName, $pdb.FullName -DestinationPath "XiRo-Lantern-v$v-symbols.zip" }
+
+      - name: Publish release
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lantern-v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: XiRo Lantern Over Victoria v${{ steps.version.outputs.version }}
+          files: |
+            XiRo-Lantern-v${{ steps.version.outputs.version }}-xbox-and-pc.zip
+            XiRo-Lantern-v${{ steps.version.outputs.version }}.msix
+            Microsoft.VCLibs.x64.14.00.appx
+            XiRo-Lantern-test.cer
+            XiRo-Lantern-v${{ steps.version.outputs.version }}-symbols.zip
+          overwrite_files: true
+          body: |
+            XiRo: Lantern Over Victoria for Xbox Developer Mode and for Windows 10 / 11 PCs (x64).
+
+            Xbox: in Xbox Device Portal choose Add > pick XiRo-Lantern-v${{ steps.version.outputs.version }}.msix > Next.
+            On the dependency step, choose Microsoft.VCLibs.x64.14.00.appx (the x64 one only), then Next.
+            If a certificate is asked for, pick XiRo-Lantern-test.cer. Then Start.
+            The same files are inside the zip (Dependencies\x64 for VCLibs) if you prefer one download.
+            Set the app type to Game in Dev Home for full GPU access.
+
+            Windows PC: download XiRo-Lantern-v${{ steps.version.outputs.version }}-xbox-and-pc.zip, unzip all of it,
+            then double-click Install-Lantern-on-PC.cmd. Allow the certificate when Windows asks, wait for Success,
+            then open XiRo: Lantern Over Victoria from the Start menu. Keyboard and mouse or an Xbox controller both work.
+            If Windows says sideloading is off: Settings > Privacy & security > For developers > Developer Mode on.
+
+            VR headset on a PC (new in 1.8): start the headset's software (an OpenXR runtime that serves store apps,
+            such as Windows Mixed Reality), then say "headset on", press H, or pick Settings > VR headset.
+            Say "recenter" or press Home (or D-pad left) to face forward; "headset off" or H stops it.
+            Your head aims while playing, the HUD floats in front of you, and the monitor shows your left eye.
+            Not yet tested in a real headset. The Xbox has no headset support in Developer Mode.
+
+            Crash log (new in 1.7): every run writes a log in the game's LocalState\Logs folder. If the game crashes or
+            freezes, that run is kept as last-crash.txt and the next start shows a note saying so.
+            Xbox: Device Portal > File explorer > LocalAppData > XiRo.LanternOverVictoria_919nkqycvqytm > LocalState > Logs,
+            then download last-crash.txt (and previous-run.txt). PC: double-click Open-Crash-Logs.cmd from the zip.
+            Send the file to Claude. Steps: docs/CRASH_LOG.md. The symbols zip is for Claude only; you don't need it to play.
+
+            See DEPLOY.md and Lantern/README.md.

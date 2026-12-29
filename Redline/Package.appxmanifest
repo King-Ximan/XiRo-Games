@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  IgnorableNamespaces="uap mp">
+
+  <!-- Its own package, so it gets its own tile next to XiWorld. Publisher matches the test certificate (CN=Xi4D). -->
+  <Identity Name="XiRo.Redline" Publisher="CN=Xi4D" Version="0.1.1.0" />
+
+  <mp:PhoneIdentity PhoneProductId="f1725d26-6864-4a00-b11f-9278717eaaf3" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+
+  <Properties>
+    <DisplayName>XiRo: Redline</DisplayName>
+    <PublisherDisplayName>XiRo</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="Redline.App">
+      <uap:VisualElements
+        DisplayName="XiRo: Redline"
+        Description="XiRo: Redline, a racing game for wheels, sim rigs and VR"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#05070E" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- The XiWorld Gamebar opens the game with xiro-redline: -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="xiro-redline">
+            <uap:DisplayName>XiRo: Redline</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,19 @@
+# Visual Studio / MSBuild output
+.vs/
+x64/
+ARM64/
+*/x64/
+*/ARM64/
+*/Generated Files/
+*/AppPackages/
+*/BundleArtifacts/
+packages/
+*.user
+*.aps
+*.pdb
+*.obj
+*.tlog
+# Signing keys are made fresh by each build and never committed
+*.pfx
+*.cer
+__pycache__/

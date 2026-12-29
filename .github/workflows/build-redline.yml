@@ -1,0 +1,148 @@
+# Builds XiRo: Redline on a Windows machine and produces a sideload package
+# (.msix + dependencies + test certificate) for Xbox Device Portal and Windows PCs.
+# Xi's Tripo models in Redline/Assets/Models/*.glb go into the package as they are.
+name: Build XiRo Redline
+
+on:
+  push:
+    paths:
+      - 'Redline/**'
+      - 'Redline.sln'
+      - 'Shared/**'
+      - 'Lantern/Assets/xiro.bin'
+      - 'tools/*Redline*'
+      - '.github/workflows/build-redline.yml'
+  pull_request:
+    paths:
+      - 'Redline/**'
+      - 'Shared/**'
+      - '.github/workflows/build-redline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore Redline.sln
+
+      # Throwaway self-signed test certificate. Subject must match Publisher in Package.appxmanifest.
+      - name: Create test signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Xi4D" `
+            -KeyUsage DigitalSignature -FriendlyName "XiRo Redline test" `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "xiro-test" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\Redline\Redline_TemporaryKey.pfx" -Password $pwd
+          Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\XiRo-Redline-test.cer"
+
+      - name: Build and package (Release x64)
+        run: >
+          msbuild Redline.sln
+          /p:Configuration=Release
+          /p:Platform=x64
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:AppxPackageDir="${{ github.workspace }}\AppPackages\\"
+          /p:PackageCertificateKeyFile=Redline_TemporaryKey.pfx
+          /p:PackageCertificatePassword=xiro-test
+          /p:GenerateTemporaryStoreCertificate=false
+          /m
+
+      # The build artifact is a convenience copy; a full artifact store must not stop the release.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: XiRo-Redline-xbox-package
+          retention-days: 5
+          path: |
+            AppPackages/**
+            XiRo-Redline-test.cer
+
+      # A release is published for every build of main, and for a manual run (workflow_dispatch) of
+      # any branch, named after the version in Package.appxmanifest.
+      - name: Read app version
+        id: version
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        shell: pwsh
+        run: |
+          [xml]$manifest = Get-Content Redline\Package.appxmanifest
+          $v = $manifest.Package.Identity.Version
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Zip the package
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        shell: pwsh
+        run: |
+          Copy-Item XiRo-Redline-test.cer AppPackages\
+          Copy-Item tools\Install-Redline-on-PC.cmd AppPackages\
+          Copy-Item tools\Open-Redline-Crash-Logs.cmd AppPackages\Open-Crash-Logs.cmd
+          Compress-Archive -Path AppPackages\* -DestinationPath "XiRo-Redline-v${{ steps.version.outputs.version }}-xbox-and-pc.zip"
+          $v = "${{ steps.version.outputs.version }}"
+          $msix = Get-ChildItem AppPackages -Recurse -Filter *.msix | Select-Object -First 1
+          $vclibs = Get-ChildItem AppPackages -Recurse -Filter Microsoft.VCLibs.x64.14.00.appx | Select-Object -First 1
+          if (-not $msix -or -not $vclibs) { throw "package or VCLibs dependency missing" }
+          Copy-Item $msix.FullName "XiRo-Redline-v$v.msix"
+          Copy-Item $vclibs.FullName "Microsoft.VCLibs.x64.14.00.appx"
+          $pdb = Get-ChildItem -Recurse -Filter Redline.pdb | Where-Object { $_.FullName -notmatch '\\AppPackages\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $exe = Get-ChildItem -Recurse -Filter Redline.exe | Where-Object { $_.FullName -notmatch '\\AppPackages\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $pdb -or -not $exe) { Write-Warning "Redline.pdb or Redline.exe not found; no symbols zip" } else {
+          Compress-Archive -Path $exe.FullName, $pdb.FullName -DestinationPath "XiRo-Redline-v$v-symbols.zip" }
+
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: redline-v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: XiRo Redline v${{ steps.version.outputs.version }}
+          files: |
+            XiRo-Redline-v${{ steps.version.outputs.version }}-xbox-and-pc.zip
+            XiRo-Redline-v${{ steps.version.outputs.version }}.msix
+            Microsoft.VCLibs.x64.14.00.appx
+            XiRo-Redline-test.cer
+            XiRo-Redline-v${{ steps.version.outputs.version }}-symbols.zip
+          overwrite_files: true
+          body: |
+            XiRo: Redline, a racing game for Xbox Developer Mode and Windows 10 / 11 PCs (x64).
+            First playable build: not yet tested on an Xbox, a PC, a racing wheel or a headset.
+
+            Vehicles: XiRo's dirt bike, the Redline GT street car, the XiRo hover racer.
+            Tracks: Victoria Harbour at night, Xi World Streets at dusk, Ridge Run off-road by day.
+            Modes: quick race against up to 7 computer drivers, time trial against your own ghost,
+            and a three-race championship.
+
+            Controls: racing wheels with pedals, shifter and force feedback (Xbox and PC), Xbox controllers,
+            or the keyboard (arrows or WASD, Space handbrake, E / Q gears, C camera, R back on the track,
+            Esc pause). Settings has the cockpit camera, a manual gearbox, force feedback strength,
+            and a set-up for PC wheels that Windows sees only as plain game controllers.
+
+            Xbox: in Xbox Device Portal choose Add > pick XiRo-Redline-v${{ steps.version.outputs.version }}.msix > Next.
+            On the dependency step, choose Microsoft.VCLibs.x64.14.00.appx (the x64 one only), then Next.
+            If a certificate is asked for, pick XiRo-Redline-test.cer. Then Start.
+            Set the app type to Game in Dev Home for full GPU access.
+
+            Windows PC: download XiRo-Redline-v${{ steps.version.outputs.version }}-xbox-and-pc.zip, unzip all of it,
+            then double-click Install-Redline-on-PC.cmd. Allow the certificate when Windows asks, wait for Success,
+            then open XiRo: Redline from the Start menu.
+
+            Screen: full screen by default. 3D glasses (side by side) and 3D TVs (top and bottom) are in Settings.
+            VR headset on a PC: start the headset's software (an OpenXR runtime that serves store apps, such as
+            Windows Mixed Reality), then press H or pick Settings > VR headset. Home recenters.
+
+            Tripo 3D models: put car.glb, bike.glb, hover.glb (and optionally rider.glb) in Redline/Assets/Models
+            for the next build, or in the game's LocalState\Models folder to try them now. See Redline/README.md.
+
+            Crash log: Xbox: Device Portal > File explorer > LocalAppData > XiRo.Redline_919nkqycvqytm > LocalState > Logs.
+            PC: double-click Open-Crash-Logs.cmd from the zip. Send last-crash.txt to Claude.
