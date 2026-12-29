@@ -475,7 +475,7 @@ namespace XiWorld
 
         std::string message;
         int handled = 0;
-        while (handled < 400 && m_mpLink && m_mpLink->Poll(message)) { MpHandle(message); ++handled; }
+        while (handled < 400 && m_mpLink && m_mpLink->Poll(message, &m_mpArrivedMs)) { MpHandle(message); ++handled; }
         if (!m_mpLink) return;
 
         if (m_mpLink->GetState() == RoomLink::State::Closed)
@@ -752,7 +752,7 @@ namespace XiWorld
             else m_mpLastCode = m_mpCode;
             if (m_cityMenu) CloseCityMenu();
             SaveMpSettings();
-            m_mpClock.Sample(now, Num(o, L"now"), now);   // rough until the pings come back
+            m_mpClock.SampleRough(Num(o, L"now"), m_mpArrivedMs);   // rough until the pings come back
             m_mpPhrases.clear();
             if (JsonArray ph = Arr(o, L"phrases"))
                 for (uint32_t i = 0; i < ph.Size(); ++i) try { m_mpPhrases.push_back(std::wstring(ph.GetStringAt(i).c_str())); } catch (...) {}
@@ -798,7 +798,7 @@ namespace XiWorld
 
         if (t == L"pong")
         {
-            m_mpClock.Sample(Num(o, L"c"), Num(o, L"s"), now);
+            m_mpClock.Sample(Num(o, L"c"), Num(o, L"s"), m_mpArrivedMs);   // when it arrived, not when this frame got to it
             return;
         }
         if (t == L"join")

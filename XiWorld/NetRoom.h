@@ -30,7 +30,7 @@ namespace XiWorld
 
         void Connect(std::wstring const& url);     // ws:// or wss:// address of the room's socket
         void Send(std::string const& json);         // UTF-8 JSON, sent in order
-        bool Poll(std::string& message);            // the next message that arrived, if any
+        bool Poll(std::string& message, double* arrivedMs = nullptr);   // the next message that arrived, if any, and LocalMs() when it did
         void Close();                               // closes and waits for the thread
         State GetState() const { return m_state.load(); }
         uint16_t CloseCode() const { return m_closeCode.load(); }
@@ -46,7 +46,8 @@ namespace XiWorld
         std::atomic<double> m_lastHeard{ 0.0 };
         mutable std::mutex m_mutex;
         std::condition_variable m_wake;
-        std::deque<std::string> m_out, m_in;
+        std::deque<std::string> m_out;
+        std::deque<std::pair<std::string, double>> m_in;   // with LocalMs() on arrival, so a slow frame doesn't skew the clock
         std::wstring m_error;
     };
 
@@ -56,6 +57,7 @@ namespace XiWorld
     public:
         void Reset() { m_count = 0; m_next = 0; }
         void Sample(double sentMs, double serverMs, double receivedMs);
+        void SampleRough(double serverMs, double localMs);   // the welcome's time: used only until a ping comes back
         bool Ready() const { return m_count > 0; }
         double ServerNow(double localMs) const { return localMs + Offset(); }
         double Offset() const;

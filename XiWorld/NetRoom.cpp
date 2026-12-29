@@ -101,11 +101,12 @@ namespace XiWorld
         m_wake.notify_one();
     }
 
-    bool RoomLink::Poll(std::string& message)
+    bool RoomLink::Poll(std::string& message, double* arrivedMs)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_in.empty()) return false;
-        message = std::move(m_in.front());
+        message = std::move(m_in.front().first);
+        if (arrivedMs) *arrivedMs = m_in.front().second;
         m_in.pop_front();
         return true;
     }
@@ -140,9 +141,10 @@ namespace XiWorld
                     uint32_t n = reader.UnconsumedBufferLength();
                     std::string text(n, '\0');
                     if (n) reader.ReadBytes(array_view<uint8_t>(reinterpret_cast<uint8_t*>(text.data()), reinterpret_cast<uint8_t*>(text.data()) + n));
-                    m_lastHeard = LocalMs();
+                    double arrived = LocalMs();
+                    m_lastHeard = arrived;
                     std::lock_guard<std::mutex> lock(m_mutex);
-                    if (m_in.size() < 2000) m_in.push_back(std::move(text));
+                    if (m_in.size() < 2000) m_in.emplace_back(std::move(text), arrived);
                 }
                 catch (...) {}
             });
@@ -206,6 +208,15 @@ namespace XiWorld
         m_count = std::min(m_count + 1, Keep);
     }
 
+    void ServerClock::SampleRough(double serverMs, double localMs)
+    {
+        // A round trip no real ping has, so the first pong replaces it.
+        m_offset[m_next] = serverMs - localMs;
+        m_rtt[m_next] = 1.0e9;
+        m_next = (m_next + 1) % Keep;
+        m_count = std::min(m_count + 1, Keep);
+    }
+
     double ServerClock::Offset() const
     {
         if (!m_count) return 0.0;
@@ -219,7 +230,7 @@ namespace XiWorld
         if (!m_count) return 0.0;
         double best = m_rtt[0];
         for (int i = 1; i < m_count; ++i) best = std::min(best, m_rtt[i]);
-        return best;
+        return best >= 1.0e9 ? 0.0 : best;
     }
 
     // ------------------------------------------------------------------ making a room
