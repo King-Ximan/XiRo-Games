@@ -98,7 +98,7 @@ namespace XiWorld
     {
         m_gfxSetting = 0;
         FILE* f = nullptr;
-        if (_wfopen_s(&f, (std::wstring(LocalFolder().c_str()) + L"\\graphics.txt").c_str(), "rb") == 0 && f)
+        if (_wfopen_s(&f, (std::wstring(LocalFolder().c_str()) + L"\\graphics.txt").c_str(), L"rb") == 0 && f)
         {
             char line[128]{};
             while (fgets(line, sizeof(line), f))
@@ -118,9 +118,9 @@ namespace XiWorld
     {
         static const char* names[4] = { "auto", "high", "low", "classic" };
         FILE* f = nullptr;
-        if (_wfopen_s(&f, (std::wstring(LocalFolder().c_str()) + L"\\graphics.txt").c_str(), "wb") == 0 && f)
+        if (_wfopen_s(&f, (std::wstring(LocalFolder().c_str()) + L"\\graphics.txt").c_str(), L"wb") == 0 && f)
         {
-            fprintf(f, "# XiWorld graphics: auto, high, low or classic (classic = no quest, lab or theatre places)\nquality=%s\n", names[m_gfxSetting & 3]);
+            fprintf(f, "# XiWorld graphics: auto, high, low or classic (classic = no quest places)\nquality=%s\n", names[m_gfxSetting & 3]);
             fclose(f);
         }
     }
