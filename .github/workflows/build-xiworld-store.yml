@@ -154,8 +154,8 @@ jobs:
           retention-days: 30
           path: out/*
 
-      - name: Hand the files over through the log (only if the artifact upload failed)
-        if: steps.artifact.outcome == 'failure'
+      # The package also goes into this step's log as base64, so it can be fetched where artifact downloads can't be.
+      - name: Hand the files over through the log
         shell: pwsh
         run: |
           Compress-Archive -Path out\* -DestinationPath handover.zip -CompressionLevel Optimal
