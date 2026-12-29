@@ -261,7 +261,7 @@ namespace XiWorld
 
         float layout = m_mode == StereoMode::SideBySide ? 1.0f : m_mode == StereoMode::TopBottom ? 2.0f : 0.0f;
         pass(m_rtv.get(), w, h, m_compositePS.get(), m_hdrSrv.get(), m_bloomASrv.get(),
-             PostConstants{ XMFLOAT4(1.0f / w, 1.0f / h, layout, GreenScreenOn() ? 1.0f : 0.0f), XMFLOAT4(0.55f, 1.0f, 0.22f, std::fmod(m_time, 100.0f)) });
+             PostConstants{ XMFLOAT4(1.0f / w, 1.0f / h, layout, 0.0f), XMFLOAT4(0.55f, 1.0f, 0.22f, std::fmod(m_time, 100.0f)) });
 
         ID3D11ShaderResourceView* none[2] = { nullptr, nullptr };
         m_context->PSSetShaderResources(0, 2, none);

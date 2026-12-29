@@ -2233,8 +2233,6 @@ namespace XiWorld
     {
         clear[0] = 0.07f; clear[1] = 0.08f; clear[2] = 0.15f; clear[3] = 1.0f;   // horizon colour; the sky covers it
     }
-        }
-    }
 
     // ------------------------------------------------------------------ VR headset (OpenXR, PC)
     // ------------------------------------------------------------------ web browser (1.32)
