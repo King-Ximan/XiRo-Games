@@ -1,0 +1,161 @@
+# XiWorld for the Microsoft Store: packages XiWorld.exe (the public PC build) as an MSIX for Partner Center.
+# Identity = Partner Center > XiWorld > Product identity (Store ID 9NMB9QCR3JWJ), in store/AppxManifest.template.xml.
+# The package is not signed: the Store signs it with Microsoft's certificate after certification.
+# This workflow publishes no release and creates no tag; the package is kept as a build artifact only.
+name: Build XiWorld Store package (.msix)
+
+on:
+  push:
+    branches: [ "claude/xiworld-store-1.41.4" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  STORE_IDENTITY_NAME: KingXiman.XiWorld
+  STORE_PUBLISHER: CN=DADE99DC-76AE-4A76-8F5F-C9388931F5B1
+  STORE_PUBLISHER_DISPLAY_NAME: King Ximan
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore XiWorldPC.sln
+
+      - name: Version from XiWorldPC/XiVersion.h
+        id: version
+        shell: pwsh
+        run: |
+          $m = Select-String -Path XiWorldPC\XiVersion.h -Pattern 'XI_VERSION_TEXT "([0-9.]+)"'
+          $v = $m.Matches[0].Groups[1].Value
+          if (-not $v.EndsWith('.0')) { throw "Store versions must end in .0 (got $v)" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # XI_STORE swaps the Xbox Device Portal hint in the Gamebar for PC wording.
+      - name: Build XiWorld.exe (Release x64, Store wording)
+        env:
+          CL: /DXI_STORE
+        run: msbuild XiWorldPC.sln /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Check it runs on PCs with no AVX
+        shell: pwsh
+        run: |
+          python tools\check-no-avx.py XiWorldPC\x64\Release\XiWorld.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The OpenXR loader goes beside the exe in the package, so the game never writes code to disk to load it.
+      - name: Lay out the package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force pkg\Assets | Out-Null
+          Copy-Item XiWorldPC\x64\Release\XiWorld.exe pkg\
+          $loader = Get-ChildItem -Recurse packages\OpenXR.Loader.1.0.10.2\native\x64\release\bin -Filter openxr_loader.dll | Select-Object -First 1
+          if (-not $loader) { throw "openxr_loader.dll not found" }
+          Copy-Item $loader.FullName pkg\
+          foreach ($a in 'StoreLogo.png','Square150x150Logo.png','Square44x44Logo.png','Wide310x150Logo.png','SplashScreen.png') { Copy-Item "XiWorld\Assets\$a" pkg\Assets\ }
+          (Get-Content store\AppxManifest.template.xml -Raw).Replace('__VERSION__', $v) | Set-Content -Encoding utf8 pkg\AppxManifest.xml
+          Get-ChildItem -Recurse pkg | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300
+
+      - name: Pack the MSIX (unsigned)
+        id: pack
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\makeappx.exe" } | Sort-Object Name -Descending | Select-Object -First 1
+          $makeappx = "$($sdk.FullName)\x64\makeappx.exe"
+          "makeappx: $makeappx"
+          New-Item -ItemType Directory -Force out | Out-Null
+          $name = "XiWorld_${{ steps.version.outputs.version }}_x64_Store.msix"
+          & $makeappx pack /d pkg /p "out\$name" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "name=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check the package against Partner Center
+        shell: pwsh
+        run: |
+          $name = "${{ steps.pack.outputs.name }}"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory("out\$name", "check")
+          [xml]$am = Get-Content check\AppxManifest.xml
+          $id = $am.Package.Identity
+          $fails = @()
+          if ($id.Name -cne $env:STORE_IDENTITY_NAME) { $fails += "Identity Name is '$($id.Name)'" }
+          if ($id.Publisher -cne $env:STORE_PUBLISHER) { $fails += "Publisher is '$($id.Publisher)'" }
+          if ($am.Package.Properties.PublisherDisplayName -cne $env:STORE_PUBLISHER_DISPLAY_NAME) { $fails += "PublisherDisplayName is '$($am.Package.Properties.PublisherDisplayName)'" }
+          if ($id.Version -ne "${{ steps.version.outputs.version }}") { $fails += "Version is '$($id.Version)'" }
+          if ($id.ProcessorArchitecture -ne 'x64') { $fails += "Architecture is '$($id.ProcessorArchitecture)'" }
+          "Name: $($id.Name)"
+          "Publisher: $($id.Publisher)"
+          "PublisherDisplayName: $($am.Package.Properties.PublisherDisplayName)"
+          "Version: $($id.Version)  Architecture: $($id.ProcessorArchitecture)"
+          "Device family: " + (($am.Package.Dependencies.TargetDeviceFamily | ForEach-Object { "$($_.Name) $($_.MinVersion)" }) -join ', ')
+          "Files: " + ((Get-ChildItem -Recurse check -File | ForEach-Object { $_.FullName.Substring((Resolve-Path check).Path.Length + 1) }) -join ', ')
+          $text = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("check\XiWorld.exe"))
+          if (-not $text.Contains("Not installed on this PC yet")) { $fails += "The Store wording (XI_STORE) is not in XiWorld.exe" } else { "Store wording found in XiWorld.exe" }
+          if ($fails) { $fails | ForEach-Object { Write-Error $_ }; exit 1 }
+          $h = (Get-FileHash "out\$name" -Algorithm SHA256).Hash.ToLower()
+          "$h  $name" | Set-Content -Encoding ascii "out\$name.sha256"
+          $eh = (Get-FileHash check\XiWorld.exe -Algorithm SHA256).Hash.ToLower()
+          "$name  SHA-256 $h  size $((Get-Item "out\$name").Length) bytes"
+          "XiWorld.exe inside  SHA-256 $eh"
+
+      # Start test of the packaged game: install it with a throwaway test signature (a separate copy, never kept),
+      # start it from its package and check that it runs and writes its log.
+      - name: Install and start test (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $name = "${{ steps.pack.outputs.name }}"
+          Copy-Item "out\$name" test.msix
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature `
+            -FriendlyName "XiWorld start test (throwaway)" -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "start-test" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath test.pfx -Password $pwd | Out-Null
+          Export-Certificate -Cert $cert -FilePath test.cer | Out-Null
+          Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\signtool.exe" } | Sort-Object Name -Descending | Select-Object -First 1
+          & "$($sdk.FullName)\x64\signtool.exe" sign /fd SHA256 /f test.pfx /p start-test test.msix
+          Add-AppxPackage -Path test.msix
+          $pkg = Get-AppxPackage -Name $env:STORE_IDENTITY_NAME
+          "Installed: $($pkg.PackageFullName)  Family: $($pkg.PackageFamilyName)"
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!XiWorld"
+          Start-Sleep -Seconds 25
+          $p = Get-Process XiWorld -ErrorAction SilentlyContinue
+          "Running at 25 s: " + [bool]$p
+          $logs = Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($pkg.PackageFamilyName)", "$env:LOCALAPPDATA\XiWorld" -Filter this-run.txt -ErrorAction SilentlyContinue
+          $logs | ForEach-Object { "Log: $($_.FullName)"; Get-Content $_.FullName | Select-Object -First 30 }
+          if ($p) { $p | Stop-Process -Force }
+          Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" -ErrorAction SilentlyContinue | ForEach-Object {
+            & $_.FullName reset
+            & $_.FullName test -packagefullname $pkg.PackageFullName -reportoutputpath "$env:GITHUB_WORKSPACE\out\wack-report.xml"
+            if (Test-Path "$env:GITHUB_WORKSPACE\out\wack-report.xml") { Select-String -Path "$env:GITHUB_WORKSPACE\out\wack-report.xml" -Pattern 'OVERALL_RESULT|RESULT="FAIL"|RESULT="WARNING"' | ForEach-Object { $_.Line.Trim().Substring(0, [Math]::Min(300, $_.Line.Trim().Length)) } }
+          }
+          Remove-AppxPackage -Package $pkg.PackageFullName
+
+      - uses: actions/upload-artifact@v4
+        id: artifact
+        continue-on-error: true
+        with:
+          name: XiWorld-Store-msix-${{ steps.version.outputs.version }}
+          retention-days: 30
+          path: out/*
+
+      - name: Hand the files over through the log (only if the artifact upload failed)
+        if: steps.artifact.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path out\* -DestinationPath handover.zip -CompressionLevel Optimal
+          $zh = (Get-FileHash handover.zip -Algorithm SHA256).Hash.ToLower()
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("handover.zip"))
+          "HANDOVER-BEGIN sha256=$zh length=$($b64.Length)"
+          for ($i = 0; $i -lt $b64.Length; $i += 32000) { "HO:" + $b64.Substring($i, [Math]::Min(32000, $b64.Length - $i)) }
+          "HANDOVER-END"

@@ -93,7 +93,12 @@ namespace XiWorld
         try
         {
             bool ok = co_await Launcher::LaunchUriAsync(Uri(Games[index].uri));
+#ifdef XI_STORE
+            // Microsoft Store build: the other XiRo games aren't on this PC yet, and Device Portal is Xbox-only.
+            m_gamebarStatus = ok ? L"Opening…" : L"Not installed on this PC yet.";
+#else
             m_gamebarStatus = ok ? L"Opening…" : L"Not installed yet: add its .msix in Device Portal, then try again.";
+#endif
             if (ok) m_gamebar = false;
         }
         catch (...)
