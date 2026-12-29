@@ -114,6 +114,7 @@ jobs:
             XiRo-Redline-test.cer
             XiRo-Redline-v${{ steps.version.outputs.version }}-symbols.zip
           overwrite_files: true
+          prerelease: true   # test builds
           body: |
             XiRo: Redline, a racing game for Xbox Developer Mode and Windows 10 / 11 PCs (x64).
             First playable build: not yet tested on an Xbox, a PC, a racing wheel or a headset.

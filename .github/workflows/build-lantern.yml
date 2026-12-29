@@ -105,6 +105,7 @@ jobs:
             XiRo-Lantern-test.cer
             XiRo-Lantern-v${{ steps.version.outputs.version }}-symbols.zip
           overwrite_files: true
+          prerelease: true   # test builds
           body: |
             XiRo: Lantern Over Victoria for Xbox Developer Mode and for Windows 10 / 11 PCs (x64).
 

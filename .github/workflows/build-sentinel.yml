@@ -127,6 +127,7 @@ jobs:
             XiRo-Sentinel-test.cer
             XiRo-Sentinel-v${{ steps.version.outputs.version }}-symbols.zip
           overwrite_files: true
+          prerelease: true   # test builds
           body: |
             XiRo: Sentinel, a XiRo-VR first-person shooter, for Xbox Developer Mode and Windows 10 / 11 PCs (x64).
             Early build: not yet tested on an Xbox, a PC or a headset. Placeholder models until Xi's Tripo models arrive.
