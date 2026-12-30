@@ -10,10 +10,11 @@ sc.cycles.samples = 40
 try: sc.cycles.use_denoising = True
 except Exception: pass
 sc.render.resolution_x, sc.render.resolution_y = 640, 960
-sc.view_settings.view_transform = 'Standard'
+sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
+sc.view_settings.exposure = -1.6
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (0.93, 0.95, 0.97, 1)
-w.node_tree.nodes['Background'].inputs[1].default_value = 0.55
+w.node_tree.nodes['Background'].inputs[1].default_value = 0.6
 bpy.ops.mesh.primitive_plane_add(size=6)
 fl = bpy.context.object; m = bpy.data.materials.new('floor'); m.use_nodes = True
 m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.9, 0.92, 0.95, 1)

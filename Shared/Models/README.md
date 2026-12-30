@@ -21,3 +21,4 @@ from it:
 The model itself is built in code with Blender (`pip install bpy`):
 `python tools/xiro-character/build_xiro.py OUT_DIR` writes XiRo.blend and XiRo.glb, and
 `python tools/xiro-character/render_xiro.py OUT_DIR` renders preview pictures.
+`python tools/xiro-character/export_fbx.py OUT_DIR` writes XiRo.fbx (for Unity, which imports FBX with no extra package).
