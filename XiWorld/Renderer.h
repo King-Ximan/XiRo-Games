@@ -1035,7 +1035,14 @@ namespace XiWorld
         winrt::com_ptr<ID3D11Texture2D> m_wallTex;
         winrt::com_ptr<ID3D11ShaderResourceView> m_wallSrv;
         uint32_t m_wallTexW = 0, m_wallTexH = 0, m_wallSerial = 0;
-        int   m_wallTest = -1;            // --wall-web-test: 0 waiting for the page's picture, 1 search sent
+        int   m_wallTest = -1;            // --wall-web-test: 0 waiting for the page's picture, 1 search sent, 2 keyboard search sent
+        // 1.43: a keyboard on the screen for typing a search with a controller (X opens it)
+        bool  m_wallPad = false;
+        int   m_wallPadRow = 1, m_wallPadCol = 0;
+        float m_wallPadRepeat = 0.0f;
+        void  WallPadMove(int dRow, int dCol);
+        void  WallPadPress();
+        bool  WallPadType(wchar_t c);   // the test: picks the key for c and presses it
         float m_wallTestTime = 0.0f;
 #endif
         XrHeadset m_xr;                   // 1.31: OpenXR headset on a PC

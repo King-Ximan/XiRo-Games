@@ -56,6 +56,7 @@ namespace XiWorld
 #ifdef XI_DESKTOP
         if (m_wallWebOn) m_wallWeb.PauseVideo();   // 1.43: nothing keeps playing behind Xi World
         m_wallBarFocus = false;
+        m_wallPad = false;
         m_wallWeb.StopPageTyping();
 #endif
         m_theater.Close();
@@ -308,6 +309,35 @@ namespace XiWorld
         if (!m_wallWebOn) return false;
         auto pressed = [&](GamepadButtons b) { return Has(r.Buttons, b) && !Has(previous, b); };
         if (r.Buttons != previous) m_wallBarShow = 3.0f;
+        if (m_wallBarFocus && m_wallPad)
+        {
+            // The keyboard on the screen: D-pad or left stick picks a key, A presses it, X a space,
+            // B deletes a letter (or closes the keyboard when the box is empty), Menu searches.
+            int dr = 0, dc = 0;
+            if (pressed(GamepadButtons::DPadUp)) dr = -1;
+            if (pressed(GamepadButtons::DPadDown)) dr = 1;
+            if (pressed(GamepadButtons::DPadLeft)) dc = -1;
+            if (pressed(GamepadButtons::DPadRight)) dc = 1;
+            float sx = DeadZone(r.LeftThumbstickX), sy = DeadZone(r.LeftThumbstickY);
+            m_wallPadRepeat = std::max(0.0f, m_wallPadRepeat - dt);
+            if ((sx != 0.0f || sy != 0.0f) && m_wallPadRepeat <= 0.0f)
+            {
+                if (std::fabs(sx) > std::fabs(sy)) dc = sx > 0.0f ? 1 : -1; else dr = sy > 0.0f ? -1 : 1;
+                m_wallPadRepeat = 0.18f;
+            }
+            if (sx == 0.0f && sy == 0.0f) m_wallPadRepeat = 0.0f;
+            if (dr || dc) WallPadMove(dr, dc);
+            if (pressed(GamepadButtons::A)) WallPadPress();
+            if (pressed(GamepadButtons::X)) WallWebChar(L' ');
+            if (pressed(GamepadButtons::B))
+            {
+                if (m_wallBarText.empty()) { m_wallBarFocus = false; m_wallPad = false; }
+                else WallWebChar(8);
+            }
+            if (pressed(GamepadButtons::Menu)) WallWebChar(13);
+            m_wallBarShow = 3.0f;
+            return true;
+        }
         if (m_wallBarFocus || m_wallWeb.PageTyping())
         {
             // Typing on the keyboard: B (or Esc) stops typing.
@@ -320,7 +350,7 @@ namespace XiWorld
         if (pressed(GamepadButtons::LeftShoulder)) m_wallWeb.Back();
         if (pressed(GamepadButtons::RightShoulder)) m_wallWeb.Forward();
         if (pressed(GamepadButtons::Y)) m_wallWeb.Reload();
-        if (pressed(GamepadButtons::X)) { m_wallBarFocus = true; m_wallBarText.clear(); m_wallBarShow = 3.0f; }
+        if (pressed(GamepadButtons::X)) { m_wallBarFocus = true; m_wallBarText.clear(); m_wallBarShow = 3.0f; m_wallPad = true; m_wallPadRow = 1; m_wallPadCol = 0; }
         if (pressed(GamepadButtons::DPadUp)) m_wallWeb.ScrollBy(-400.0);
         if (pressed(GamepadButtons::DPadDown)) m_wallWeb.ScrollBy(400.0);
         float sy = DeadZone(r.LeftThumbstickY);
@@ -331,10 +361,48 @@ namespace XiWorld
         return true;
     }
 
+    namespace
+    {
+        // The keyboard on the screen: four rows of keys, then Space, Delete and Search.
+        const wchar_t* const PadRows[4] = { L"1234567890", L"qwertyuiop", L"asdfghjkl-", L"zxcvbnm./:" };
+        constexpr int PadCols = 10, PadRowsAll = 5, PadWide = 3;
+        const wchar_t* const PadWideKeys[PadWide] = { L"Space", L"Delete", L"Search" };
+    }
+
+    void Renderer::WallPadMove(int dRow, int dCol)
+    {
+        int row = std::clamp(m_wallPadRow + dRow, 0, PadRowsAll - 1);
+        if (row == PadRowsAll - 1 && m_wallPadRow != PadRowsAll - 1) m_wallPadCol = std::min(PadWide - 1, m_wallPadCol * PadWide / PadCols);
+        else if (row != PadRowsAll - 1 && m_wallPadRow == PadRowsAll - 1) m_wallPadCol = std::min(PadCols - 1, m_wallPadCol * PadCols / PadWide + 1);
+        m_wallPadRow = row;
+        int cols = row == PadRowsAll - 1 ? PadWide : PadCols;
+        m_wallPadCol = (m_wallPadCol + dCol + cols) % cols;
+        m_audio.Play(Sound::Thunk, 0.12f);
+    }
+
+    void Renderer::WallPadPress()
+    {
+        if (m_wallPadRow < PadRowsAll - 1) { WallWebChar(PadRows[m_wallPadRow][m_wallPadCol]); return; }
+        WallWebChar(m_wallPadCol == 0 ? L' ' : m_wallPadCol == 1 ? static_cast<wchar_t>(8) : static_cast<wchar_t>(13));
+    }
+
+    bool Renderer::WallPadType(wchar_t c)
+    {
+        for (int row = 0; row < PadRowsAll - 1; ++row)
+            if (const wchar_t* at = wcschr(PadRows[row], c))
+            {
+                m_wallPadRow = row;
+                m_wallPadCol = static_cast<int>(at - PadRows[row]);
+                WallPadPress();
+                return true;
+            }
+        return false;
+    }
+
     void Renderer::WallWebChar(wchar_t c)
     {
         m_wallBarShow = 3.0f;
-        if (c == 27) { m_wallBarFocus = false; m_wallWeb.StopPageTyping(); return; }
+        if (c == 27) { m_wallBarFocus = false; m_wallPad = false; m_wallWeb.StopPageTyping(); return; }
         if (m_wallBarFocus)
         {
             if (c == 8) { if (!m_wallBarText.empty()) m_wallBarText.pop_back(); }
@@ -351,6 +419,7 @@ namespace XiWorld
     {
         std::wstring text = m_wallBarText;
         m_wallBarFocus = false;
+        m_wallPad = false;
         m_wallBarText.clear();
         if (m_wallWeb.Failed()) { m_web.Open(text); return; }   // no browser engine: the PC's own browser, as before
         XiCrash::Event("Wall browser: search or address sent from the bar.");
@@ -365,7 +434,7 @@ namespace XiWorld
         case WallBack:    m_wallWeb.Back(); break;
         case WallForward: m_wallWeb.Forward(); break;
         case WallReload:  m_wallWeb.Reload(); break;
-        case WallBox:     m_wallBarFocus = true; m_wallBarText.clear(); m_wallWeb.StopPageTyping(); break;
+        case WallBox:     m_wallBarFocus = true; m_wallPad = false; m_wallBarText.clear(); m_wallWeb.StopPageTyping(); break;
         case WallPlay:    m_wallWeb.PlayPause(); break;
         case WallVideo:   ToggleWallWeb(); break;
         default: break;
@@ -507,6 +576,25 @@ namespace XiWorld
                 XiCrash::EventW(L"Wall browser test: after the search the wall shows %ls (%ls).",
                                 m_wallWeb.Address().find(L"XiWorld") != std::wstring::npos ? L"the search page" : L"another page",
                                 m_wallWeb.Loading() ? L"still loading" : L"loaded");
+                // Then the controller's keyboard on the screen: X opens it, keys type "xi theatre", Search sends it.
+                m_wallBarFocus = true; m_wallBarText.clear(); m_wallPad = true;
+                bool typed = true;
+                for (wchar_t c : std::wstring(L"xi")) typed = WallPadType(c) && typed;
+                m_wallPadRow = PadRowsAll - 1; m_wallPadCol = 0; WallPadPress();          // Space
+                for (wchar_t c : std::wstring(L"theatrx")) typed = WallPadType(c) && typed;
+                m_wallPadRow = PadRowsAll - 1; m_wallPadCol = 1; WallPadPress();          // Delete the x
+                typed = WallPadType(L'e') && typed;
+                std::wstring box = m_wallBarText;
+                m_wallPadRow = PadRowsAll - 1; m_wallPadCol = 2; WallPadPress();          // Search
+                XiCrash::EventW(L"Wall browser test: controller keyboard %ls (typed \"%ls\", keyboard %ls).",
+                                typed && box == L"xi theatre" ? L"PASS" : L"FAIL", box.c_str(), m_wallPad ? L"still open" : L"closed");
+                m_wallTest = 2;
+                m_wallTestTime = 0.0f;
+            }
+            else if (m_wallTest == 2 && m_wallTestTime > 6.0f)
+            {
+                XiCrash::EventW(L"Wall browser test: after the keyboard search the wall shows %ls.",
+                                m_wallWeb.Address().find(L"theatre") != std::wstring::npos ? L"the search page" : L"another page");
                 m_wallTest = -1;
             }
         }
@@ -571,6 +659,35 @@ namespace XiWorld
             m_d2dContext->DrawText(l.c_str(), static_cast<UINT32>(l.size()), m_textFormat.get(),
                 D2D1::RectF(r.left + (i == WallVideo ? 14.0f : 12.0f), r.top + 8.0f, r.right, r.bottom),
                 dim ? m_panelBrush.get() : m_textBrush.get());
+        }
+
+        // The controller's keyboard, above the bar.
+        if (m_wallBarFocus && m_wallPad)
+        {
+            const float key = std::min(52.0f, (bw - 2.0f * pad) / PadCols - 6.0f), gap = 6.0f;
+            float pw = PadCols * (key + gap) - gap + 2.0f * pad, ph = PadRowsAll * (key + gap) - gap + 2.0f * pad + 26.0f;
+            float px = (w - pw) * 0.5f, py = by - ph - 10.0f;
+            m_d2dContext->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(px, py, px + pw, py + ph), 14.0f, 14.0f), m_panelBrush.get());
+            for (int row = 0; row < PadRowsAll; ++row)
+            {
+                bool wide = row == PadRowsAll - 1;
+                int cols = wide ? PadWide : PadCols;
+                float kw = wide ? (pw - 2.0f * pad - (PadWide - 1) * gap) / PadWide : key;
+                for (int col = 0; col < cols; ++col)
+                {
+                    float kx = px + pad + col * (kw + gap), ky = py + pad + row * (key + gap);
+                    D2D1_RECT_F r = D2D1::RectF(kx, ky, kx + kw, ky + key);
+                    bool sel = row == m_wallPadRow && col == m_wallPadCol;
+                    m_d2dContext->FillRoundedRectangle(D2D1::RoundedRect(r, 8.0f, 8.0f), sel ? m_accentBrush.get() : (m_lockBrush ? m_lockBrush.get() : m_panelBrush.get()));
+                    std::wstring l = wide ? std::wstring(PadWideKeys[col]) : std::wstring(1, PadRows[row][col]);
+                    float tx = wide ? kx + kw * 0.5f - 6.0f * static_cast<float>(l.size()) * 0.5f - 4.0f : kx + key * 0.5f - 6.0f;
+                    m_d2dContext->DrawText(l.c_str(), static_cast<UINT32>(l.size()), m_textFormat.get(),
+                        D2D1::RectF(tx, ky + key * 0.5f - 12.0f, kx + kw, ky + key), m_textBrush.get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                }
+            }
+            const std::wstring help = L"A type   X space   B delete   Menu search";
+            m_d2dContext->DrawText(help.c_str(), static_cast<UINT32>(help.size()), m_textFormat.get(),
+                D2D1::RectF(px + pad, py + ph - 30.0f, px + pw - pad, py + ph), m_textBrush.get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
 #endif

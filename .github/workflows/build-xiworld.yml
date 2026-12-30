@@ -271,6 +271,7 @@ jobs:
           Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser|Theatre|CRASH' -ErrorAction SilentlyContinue | ForEach-Object { "wall browser: " + $_.Line } | Tee-Object smoke\result.txt -Append
           if (Select-String -Path smoke\wall-browser-log.txt -Pattern '!! CRASH' -Quiet) { Write-Error "Crash with the browser on the theatre wall"; exit 1 }
           if (-not (Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser test: (PASS|SKIPPED)' -Quiet)) { Write-Error "The theatre wall browser test did not pass"; exit 1 }
+          if ((Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser test: PASS' -Quiet) -and -not (Select-String -Path smoke\wall-browser-log.txt -Pattern 'controller keyboard PASS' -Quiet)) { Write-Error "The controller keyboard on the theatre wall did not type the search"; exit 1 }
           Copy-Item smoke\first-start-log.txt smoke\this-run.txt -ErrorAction SilentlyContinue
           Copy-Item smoke\first-start.png smoke\screenshot-15s.png -ErrorAction SilentlyContinue
 
