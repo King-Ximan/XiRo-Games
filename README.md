@@ -11,6 +11,10 @@ mouse, an Xbox controller or a PC VR headset through OpenXR) and Xbox in Develop
 | XiRo: Sentinel | `Sentinel/` | `.github/workflows/build-sentinel.yml` | `sentinel-v<version>` |
 
 XiWorld is the hub: hold Tab (View on a controller) for its Gamebar, which opens the other three games.
+XiWorld 1.43 adds richer quest places with animals that move on real bending legs, a web browser on the theatre's
+extra-large wall (with a small search and control bar, and a keyboard on the screen for controllers), and
+multiplayer: the shared main world, private rooms, the shared theatre and player voice. Its room server is
+`server/xiworld-rooms` (a Cloudflare Worker), see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 `Shared/` holds the crash log and VR controller code the games share. Each game's README says how
 to install it on a PC (`tools/Install-<Game>-on-PC.cmd`) or an Xbox, and how to play.
 

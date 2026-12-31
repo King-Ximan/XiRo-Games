@@ -259,6 +259,7 @@ namespace XiWorld
         m_quest.relicScore += 150 + (first ? 50 : 0);
         ++m_quest.relicStep;
         m_audio.Play(Sound::Ding);
+        QuestBurst(XMFLOAT3(m_playerPos.x, 1.2f, m_playerPos.z), RelicColours[std::min(m_quest.relicStep - 1, RelicCount - 1)], 36, 3.5f);   // 1.43
         if (m_quest.relicStep >= RelicCount)
         {
             QuestToast(L"All seven relics! Take them back to the Sealed Vault.", 4.0f);
@@ -638,6 +639,7 @@ namespace XiWorld
             if (precise) ++g.precise;
             --b.hp;
             b.flash = 1.0f;
+            QuestBurst(XMFLOAT3(b.pos.x, 1.6f * b.scale, b.pos.z), AGold, 16, 3.0f);   // 1.43
             int z = b.zone;
             while (z == b.zone) z = static_cast<int>(Random01() * 3.99f);
             b.zone = z;

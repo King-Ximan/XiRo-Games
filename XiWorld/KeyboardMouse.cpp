@@ -68,6 +68,7 @@ namespace XiWorld
         case VirtualKey::Delete: add(KeyDelete); break;
         case VirtualKey::F2: add(KeyProfile); break;   // 1.39: profile
         case VirtualKey::J: add(KeyQuests); break;     // 1.41: quests
+        case VirtualKey::F4: add(KeyMultiplayer); break;   // 1.42: multiplayer (F3 is voice on / off)
         default: break;
         }
     }
@@ -218,6 +219,7 @@ namespace XiWorld
             case VirtualKey::Delete: add(KeyDelete); break;   // deletes what XiRo holds or has selected
         case VirtualKey::F2: add(KeyProfile); break;   // 1.39: profile
         case VirtualKey::J: add(KeyQuests); break;     // 1.41: quests
+        case VirtualKey::F4: add(KeyMultiplayer); break;   // 1.42: multiplayer (F3 is voice on / off)
             default: break;
             }
         });

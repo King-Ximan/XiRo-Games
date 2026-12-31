@@ -257,6 +257,8 @@ namespace XiWorld
 
     void Renderer::OpenCityMenu()
     {
+        // 1.42 (Xi, Dec 29): no building on the main map in multiplayer; building happens in the Builder.
+        if (MpInRoom() && !m_mpBuilding) { QuestToast(L"No building in multiplayer", 3.0f); return; }
         if (m_gamebar) CloseGamebar();
         m_cityMenu = true;
         m_audio.Play(Sound::Pickup, 0.6f);
@@ -276,8 +278,33 @@ namespace XiWorld
         return -1;
     }
 
+    // 1.42: a piece of a multiplayer room's street, built from its item name (as PlaceCityItem builds it).
+    bool Renderer::MakeCityObject(std::wstring const& item, XMFLOAT3 position, float yaw, SceneObject& out) const
+    {
+        auto const& items = Catalog();
+        for (int type = 0; type < static_cast<int>(items.size()); ++type)
+        {
+            if (item != items[static_cast<size_t>(type)].name) continue;
+            SceneObject o;
+            o.kind = ObjectKind::City;
+            o.hologram = true;
+            o.isStatic = true;
+            o.gravity = false;
+            o.label = items[static_cast<size_t>(type)].name;
+            o.points = type;
+            o.position = position;
+            o.yaw = yaw;
+            BuildItem(type, o.pieces);
+            ComputeBounds(o);
+            out = o;
+            return true;
+        }
+        return false;
+    }
+
     void Renderer::PlaceCityItem(int type)
     {
+        if (MpInRoom() && !m_mpBuilding) { QuestToast(L"No building in multiplayer", 3.0f); return; }
         auto const& def = Catalog()[std::clamp(type, 0, CityItemCount() - 1)];
         float sinY = std::sin(m_yaw), cosY = std::cos(m_yaw);
         float dist = 2.5f + def.footprint;
@@ -482,7 +509,13 @@ namespace XiWorld
         CloseQuiz();
         m_relicPuzzle.open = false;
         if (m_gauntlet.active) { m_gauntlet.active = false; m_gauntlet.bots.clear(); m_gauntlet.rings.clear(); }
+        // 1.42: in a multiplayer room the shared street stays (the host resets it from the Multiplayer panel).
+        std::vector<SceneObject> roomPieces;
+        if (MpInRoom())
+            for (auto const& o : m_objects) if (o.kind == ObjectKind::City && m_mpObjToPiece.count(o.id)) roomPieces.push_back(o);
+        m_mpStash.clear();
         BuildStreet();
+        for (auto& o : roomPieces) m_objects.push_back(o);
         m_playerPos = XMFLOAT3(0.0f, 0.0f, 8.0f);
         m_velY = 0.0f; m_grounded = true;
         m_yaw = 0.0f; m_pitch = -0.22f; m_bodyYaw = 0.0f;

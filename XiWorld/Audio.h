@@ -3,6 +3,10 @@
 #pragma once
 
 #include <atomic>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <vector>
 
 struct IXAudio2;
 struct IXAudio2MasteringVoice;
@@ -33,6 +37,15 @@ namespace XiWorld
         // stays closed until the player turns voice on; the Xbox package opens it at start as before.
         void EnableMicrophone(bool on);
 
+        // 1.42 player voice (private rooms, opt-in): the open microphone also fills a 16 kHz mono buffer while
+        // capture is on, and other players' voices play through their own 16 kHz voices, placed by volume and pan.
+        static constexpr int VoiceRate = 16000;
+        void SetVoiceCapture(bool on);
+        bool TakeVoiceChunk(std::vector<int16_t>& out, size_t samples);   // false until that many are waiting
+        void PlayPlayerVoice(uint32_t key, std::vector<int16_t> pcm, float volume, float pan);
+        void StopPlayerVoice(uint32_t key);
+        void StopAllPlayerVoices();
+
     private:
         void BuildSounds();
         winrt::fire_and_forget StartMicrophone();
@@ -53,5 +66,14 @@ namespace XiWorld
         std::atomic<bool> m_micWanted{ false };
         std::atomic<unsigned> m_micGeneration{ 0 };
         void CloseMicrophone();
+
+        std::atomic<bool> m_voiceCapture{ false };
+        std::mutex m_captureLock;
+        std::deque<int16_t> m_capture;
+        double m_resamplePos = 0.0;
+        uint32_t m_graphRate = 48000, m_graphChannels = 1;
+        struct PlayerVoice { IXAudio2SourceVoice* voice = nullptr; std::deque<std::vector<int16_t>> buffers; };
+        std::map<uint32_t, PlayerVoice> m_playerVoices;
+        uint32_t m_masterChannels = 2;
     };
 }

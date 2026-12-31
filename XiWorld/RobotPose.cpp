@@ -1,5 +1,6 @@
-// XiWorld - XiRo's body: a small skeleton (pelvis, torso, upper arms, forearms, thighs, shins)
-// skinned onto the XiRo model on the GPU, so the knees, elbows and waist really bend.
+// XiWorld - XiRo's body: a skeleton (pelvis, torso, upper arms, forearms, thighs, shins, hands with a
+// thumb and four fingers of three segments each, feet and toes) skinned onto the XiRo model on the GPU,
+// so the knees, elbows, waist, wrists, fingers and ankles really bend.
 // Each frame a target pose is worked out from what XiRo is doing (standing, walking, running,
 // jumping, crouching, swinging, kicking, throwing, carrying, holding the sword), and the shown
 // pose eases toward it, so one move flows into the next. The legs work out how far the hips
@@ -16,9 +17,6 @@ namespace { constexpr float MaxRideSpeed = 20.0f; }
 
 namespace
 {
-    enum Bone { BonePelvis = 0, BoneTorso, BoneUpperArmL, BoneForearmL, BoneUpperArmR, BoneForearmR,
-                BoneThighL, BoneShinL, BoneThighR, BoneShinR, BoneCount };
-
     constexpr float ArmPeak  = XMConvertToRadians(115.0f);
     constexpr float KickPeak = XMConvertToRadians(80.0f);
     constexpr float HeldArm  = XMConvertToRadians(70.0f);
@@ -43,10 +41,70 @@ namespace
     {
         return XMMatrixTranslation(-p.x, -p.y, -p.z) * rotation * XMMatrixTranslation(p.x, p.y, p.z);
     }
+
+    int FingerBone(int side, int finger, int segment) { return XiWorld::BoneFingers + side * 15 + finger * 3 + segment; }
+
+    // Which limb part each bone belongs to (a rig weight is only used on its own limb).
+    int PartOfBone(int b)
+    {
+        using namespace XiWorld;
+        switch (b)
+        {
+        case BoneUpperArmL: case BoneForearmL: case BoneHandL: return PartLeftArm;
+        case BoneUpperArmR: case BoneForearmR: case BoneHandR: return PartRightArm;
+        case BoneThighL: case BoneShinL: case BoneFootL: case BoneToesL: return PartLeftLeg;
+        case BoneThighR: case BoneShinR: case BoneFootR: case BoneToesR: return PartRightLeg;
+        default:
+            if (b >= BoneFingers && b < RobotBoneCount) return (b - BoneFingers) < 15 ? PartLeftArm : PartRightArm;
+            return PartBody;
+        }
+    }
+
+    // A little more curl toward the little finger, so a hand closes in a natural cascade.
+    constexpr float FingerCascade[5] = { 0.0f, 0.0f, 0.04f, 0.08f, 0.12f };
 }
 
 namespace XiWorld
 {
+    // 1.42: the SKIN chunk after the texture in Assets\xiro.bin (tools\rig_xiro.py): each bone's joint,
+    // bend axis and finger angles, the grip points, and two bones and a weight for every arm and leg vertex.
+    // Returns those per-vertex weights, or nullptr when the file has none (XiRo then bends as before 1.42).
+    const uint8_t* Renderer::ReadRobotRig(const uint8_t* at, const uint8_t* end, uint32_t vertexCount)
+    {
+        m_rigLoaded = false;
+        auto left = [&]() { return static_cast<size_t>(end - at); };
+        if (left() < 16 || memcmp(at, "SKIN", 4) != 0) { XiCrash::Event("XiRo: no hand and foot joints in the model file."); return nullptr; }
+        uint32_t head[3];
+        memcpy(head, at + 4, sizeof(head));
+        if (head[0] != 1 || head[1] != static_cast<uint32_t>(RobotBoneCount) || head[2] != vertexCount)
+        {
+            XiCrash::Event("XiRo: the model's joints don't match this version (v%u, %u bones, %u vertices).", head[0], head[1], head[2]);
+            return nullptr;
+        }
+        at += 16;
+        constexpr size_t BoneBytes = 4 + 12 + 12 + 4 + 4;
+        if (left() < RobotBoneCount * BoneBytes + 24 + static_cast<size_t>(vertexCount) * 8) { XiCrash::Event("XiRo: the model's joints are cut short."); return nullptr; }
+        for (int b = 0; b < RobotBoneCount; ++b)
+        {
+            const uint8_t* q = at + b * BoneBytes + 4;   // the parent is fixed in RobotBones
+            memcpy(&m_rigPivot[b], q, 12);
+            memcpy(&m_rigAxis[b], q + 12, 12);
+            memcpy(&m_rigFist[b], q + 24, 4);
+            memcpy(&m_rigOpen[b], q + 28, 4);
+            XMVECTOR a = XMLoadFloat3(&m_rigAxis[b]);
+            if (XMVectorGetX(XMVector3Length(a)) < 0.5f) a = XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);
+            XMStoreFloat3(&m_rigAxis[b], XMVector3Normalize(a));
+            m_rigFist[b] = std::clamp(m_rigFist[b], 0.0f, 2.5f);
+            m_rigOpen[b] = std::clamp(m_rigOpen[b], 0.0f, 1.5f);
+        }
+        at += RobotBoneCount * BoneBytes;
+        memcpy(m_rigGrip, at, 24);
+        at += 24;
+        m_rigLoaded = true;
+        XiCrash::Event("XiRo: %d joints loaded (hands, fingers, feet).", static_cast<int>(RobotBoneCount));
+        return at;
+    }
+
     // Joint positions on the model, from the pivots stored with it.
     void Renderer::ComputeJoints()
     {
@@ -62,12 +120,18 @@ namespace XiWorld
             m_joints.hip[s] = hip;
             m_joints.knee[s] = XMFLOAT3(hip.x, hip.y * 0.52f, hip.z);
         }
+        if (m_rigLoaded)
+        {
+            // 1.42: the elbows and knees measured on the model (the old elbow sat at the middle of the arm).
+            m_joints.elbow[0] = m_rigPivot[BoneForearmL]; m_joints.elbow[1] = m_rigPivot[BoneForearmR];
+            m_joints.knee[0] = m_rigPivot[BoneShinL];     m_joints.knee[1] = m_rigPivot[BoneShinR];
+        }
         m_joints.thigh = m_joints.hip[0].y - m_joints.knee[0].y;
         m_joints.shin = m_joints.knee[0].y;
     }
 
     // Which bones move each vertex: blended over a few centimetres around each joint.
-    void Renderer::BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices)
+    void Renderer::BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices, const uint8_t* rigWeights)
     {
         m_robotSkinVB = nullptr;
         m_robotSkinPosVB = nullptr;
@@ -77,8 +141,20 @@ namespace XiWorld
         ComputeJoints();
         auto y = [&](uint32_t v) { float f; memcpy(&f, vertices + static_cast<size_t>(v) * 32 + 4, 4); return f; };
         const float band = 0.06f;
-        auto weightsFor = [&](int p, float vy) -> SkinVertex
+        auto weightsFor = [&](int p, uint32_t v, float vy) -> SkinVertex
         {
+            // 1.42: arm and leg vertices take their bones from the rig (wrists, fingers, ankles, toes too).
+            if (rigWeights && m_rigLoaded && p != PartBody)
+            {
+                SkinVertex rv;
+                memcpy(&rv, rigWeights + static_cast<size_t>(v) * 8, 8);
+                if (rv.bone[0] < RobotBoneCount && rv.bone[1] < RobotBoneCount &&
+                    PartOfBone(rv.bone[0]) == p && PartOfBone(rv.bone[1]) == p && rv.weight >= 0.0f && rv.weight <= 1.0f)
+                {
+                    rv.bone[2] = rv.bone[3] = 0;
+                    return rv;
+                }
+            }
             switch (p)
             {
             case PartBody:
@@ -129,7 +205,7 @@ namespace XiWorld
             {
                 uint32_t n = static_cast<uint32_t>(skin.size());
                 verts.insert(verts.end(), vertices + static_cast<size_t>(v) * 32, vertices + static_cast<size_t>(v) * 32 + 32);
-                skin.push_back(weightsFor(p, y(v)));
+                skin.push_back(weightsFor(p, v, y(v)));
                 found = copies.emplace(key, n).first;
             }
             skinIndices[k] = found->second;
@@ -190,7 +266,7 @@ namespace XiWorld
             };
             check_hresult(m_device->CreateInputLayout(layout, ARRAYSIZE(layout), g_SkinnedVertexShader, sizeof(g_SkinnedVertexShader), m_skinnedLayout.put()));
             D3D11_BUFFER_DESC cb{};
-            cb.ByteWidth = sizeof(XMFLOAT4X4) * BoneCount;
+            cb.ByteWidth = sizeof(XMFLOAT4X4) * RobotBoneCount;
             cb.Usage = D3D11_USAGE_DEFAULT;
             cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
             check_hresult(m_device->CreateBuffer(&cb, nullptr, m_boneCB.put()));
@@ -326,6 +402,90 @@ namespace XiWorld
             t.legOut[i] = 0.08f * b;
         }
 
+        // ---- 1.42: hands. Relaxed and slightly curled; loose fists when running; open in the air and
+        // flying; gripping the handlebars, the sword and anything carried; tight fists for punches.
+        float breathe = 0.04f * std::sin(m_time * 0.9f);
+        for (int i = 0; i < 2; ++i)
+        {
+            t.curl[i] = 0.12f + breathe + 0.1f * walk + 0.35f * run;
+            t.thumb[i] = 0.1f + 0.25f * run;
+            t.wrist[i] = 0.05f;
+            t.curl[i] += 0.1f * cr;
+        }
+        if (!m_grounded)
+            for (int i = 0; i < 2; ++i) { t.curl[i] = -0.15f; t.thumb[i] = -0.1f; t.wrist[i] = -0.1f; }
+        if (m_flying && !m_grounded)
+            for (int i = 0; i < 2; ++i) { t.curl[i] = -0.45f; t.thumb[i] = -0.3f; t.wrist[i] = -0.15f; }   // flat hands, gliding
+        if (m_riding)
+            for (int i = 0; i < 2; ++i) { t.curl[i] = 0.85f; t.thumb[i] = 0.75f; t.wrist[i] = 0.15f; }     // on the bars
+        if (m_held >= 0)
+            for (int i = 0; i < 2; ++i) { t.curl[i] = 0.4f; t.thumb[i] = 0.3f; t.wrist[i] = -0.25f; }     // around what it carries
+        else if (m_swordEquipped) { t.curl[1] = 0.95f; t.thumb[1] = 0.85f; t.wrist[1] = 0.0f; }               // the hilt
+        // Picking up or putting down: the hands open wide as they reach, then close on it.
+        if (m_grabAnim >= 0.0f)
+        {
+            m_grabAnim += dt / 0.45f;
+            if (m_grabAnim >= 1.0f) m_grabAnim = -1.0f;
+            else
+            {
+                float open = Bell(std::min(1.0f, m_grabAnim * 1.6f));
+                for (int i = 0; i < 2; ++i)
+                {
+                    t.curl[i] = t.curl[i] * (1.0f - open) - 0.6f * open;
+                    t.thumb[i] = t.thumb[i] * (1.0f - open) - 0.5f * open;
+                    t.wrist[i] -= 0.25f * open;
+                }
+            }
+        }
+        // Punches make a tight fist; the other hand closes into a guard. A throw holds the star in a fist,
+        // then the fingers spring open as it leaves the hand.
+        for (int i = 0; i < 2; ++i)
+        {
+            float a = m_action[i == 0 ? ActLeftArm : ActRightArm];
+            bool throwing = m_throwAnim >= 0.0f && (m_throwLeft == (i == 0));
+            if (throwing)
+            {
+                float release = Smooth(0.45f, 0.6f, m_throwAnim);
+                t.curl[i] = 0.9f * (1.0f - release) - 0.55f * release;
+                t.thumb[i] = 0.8f * (1.0f - release) - 0.4f * release;
+                t.wrist[i] = -0.35f * (1.0f - release) + 0.55f * release;   // the wrist snaps forward
+                continue;
+            }
+            if (a < 0.0f) continue;
+            if (!(i == 1 && m_swordEquipped))
+            {
+                t.curl[i] = 1.0f; t.thumb[i] = 1.0f; t.wrist[i] = 0.0f;
+                t.curl[1 - i] = std::max(t.curl[1 - i], 0.8f); t.thumb[1 - i] = std::max(t.thumb[1 - i], 0.7f);
+            }
+            else t.wrist[1] = -0.4f * Bell(a);   // the sword: the wrist leads the cut
+        }
+
+        // ---- 1.42: feet. A planted foot stays flat on the ground however the leg bends; walking rolls it
+        // from the heel to the toes, the toes bending as it pushes off; in the air the toes point.
+        for (int i = 0; i < 2; ++i)
+        {
+            float flat = -(t.hip[i] + t.knee[i]);
+            float fwd = std::clamp(-t.hip[i] / 0.55f, -1.0f, 1.0f);   // + leg in front, - behind
+            float strike = walk * std::max(0.0f, fwd) * 0.3f;          // toes up as the heel comes down
+            float push = walk * std::max(0.0f, -fwd) * (0.4f + 0.25f * run);
+            t.ankle[i] = 0.9f * flat - strike + push;
+            t.toe[i] = -1.1f * push;
+        }
+        if (!m_grounded)
+            for (int i = 0; i < 2; ++i) { t.ankle[i] = 0.4f; t.toe[i] = 0.0f; }
+        if (m_flying && !m_grounded)
+            for (int i = 0; i < 2; ++i) { t.ankle[i] = 0.2f; t.toe[i] = 0.0f; }
+        if (m_riding)
+            for (int i = 0; i < 2; ++i) { t.ankle[i] = -(t.hip[i] + t.knee[i]) * 0.7f; t.toe[i] = 0.0f; }   // on the pegs
+        for (int i = 0; i < 2; ++i)
+        {
+            float a = m_action[i == 0 ? ActLeftKick : ActRightKick];
+            if (a < 0.0f) continue;
+            t.ankle[i] = 0.55f * Bell(a);   // a pointed foot leads the kick
+            t.toe[i] = 0.0f;
+            t.ankle[1 - i] = -(t.hip[1 - i] + t.knee[1 - i]);   // the standing foot stays flat
+        }
+
         // The hips drop by however much the bent legs are shorter, so the feet stay down.
         if (m_grounded && !m_riding)
         {
@@ -352,6 +512,11 @@ namespace XiWorld
             ease(m_pose.hip[i], t.hip[i]);
             ease(m_pose.legOut[i], t.legOut[i]);
             ease(m_pose.knee[i], t.knee[i]);
+            ease(m_pose.curl[i], t.curl[i]);
+            ease(m_pose.thumb[i], t.thumb[i]);
+            ease(m_pose.wrist[i], t.wrist[i]);
+            ease(m_pose.ankle[i], t.ankle[i]);
+            ease(m_pose.toe[i], t.toe[i]);
         }
     }
 
@@ -374,6 +539,34 @@ namespace XiWorld
             out[i == 0 ? BoneForearmL : BoneForearmR] = fore;
             out[i == 0 ? BoneThighL : BoneThighR] = thigh;
             out[i == 0 ? BoneShinL : BoneShinR] = shin;
+
+            // 1.42: the wrist, each finger's three joints, the ankle and the toes.
+            int hb = i == 0 ? BoneHandL : BoneHandR, fb = i == 0 ? BoneFootL : BoneFootR, tb = i == 0 ? BoneToesL : BoneToesR;
+            if (!m_rigLoaded)
+            {
+                out[hb] = fore; out[fb] = shin; out[tb] = shin;
+                for (int f = 0; f < 5; ++f)
+                    for (int k = 0; k < 3; ++k) out[FingerBone(i, f, k)] = fore;
+                continue;
+            }
+            auto turn = [&](int b, float angle) { return About(m_rigPivot[b], XMMatrixRotationAxis(XMLoadFloat3(&m_rigAxis[b]), angle)); };
+            XMMATRIX hand = turn(hb, std::clamp(p.wrist[i], -0.9f, 0.9f)) * fore;
+            out[hb] = hand;
+            for (int f = 0; f < 5; ++f)
+            {
+                float c = f == 0 ? p.thumb[i] : p.curl[i] + FingerCascade[f] * std::max(0.0f, p.curl[i]);
+                c = std::clamp(c, -1.0f, 1.0f);
+                XMMATRIX parent = hand;
+                for (int k = 0; k < 3; ++k)
+                {
+                    int b = FingerBone(i, f, k);
+                    parent = turn(b, c >= 0.0f ? c * m_rigFist[b] : c * m_rigOpen[b]) * parent;
+                    out[b] = parent;
+                }
+            }
+            XMMATRIX foot = About(m_rigPivot[fb], XMMatrixRotationX(std::clamp(p.ankle[i], -0.8f, 0.9f))) * shin;
+            out[fb] = foot;
+            out[tb] = About(m_rigPivot[tb], XMMatrixRotationX(std::clamp(p.toe[i], -0.9f, 0.3f))) * foot;
         }
     }
 
@@ -396,19 +589,35 @@ namespace XiWorld
 
     XMMATRIX Renderer::RightForearmWorld() const
     {
-        XMMATRIX bones[BoneCount];
+        XMMATRIX bones[RobotBoneCount];
         RobotBones(bones);
         return bones[BoneForearmR] * RobotRoot();
+    }
+
+    // The sword's grip, blade forward and tipped down. 1.42: held in the right fist (the grip point measured
+    // inside the closed hand), so it turns with the wrist; before the rig it hung from the forearm.
+    XMMATRIX Renderer::SwordWorld() const
+    {
+        XMMATRIX bones[RobotBoneCount];
+        RobotBones(bones);
+        XMMATRIX tilt = XMMatrixTranslation(0.0f, 0.12f, 0.0f) * XMMatrixRotationX(XMConvertToRadians(110.0f));
+        if (m_rigLoaded)
+        {
+            XMFLOAT3 g = m_rigGrip[1];
+            return tilt * XMMatrixTranslation(g.x, g.y, g.z) * bones[BoneHandR] * RobotRoot();
+        }
+        XMFLOAT3 hand = m_hands[1];
+        return tilt * XMMatrixTranslation(hand.x, hand.y + 0.07f, hand.z + 0.02f) * bones[BoneForearmR] * RobotRoot();
     }
 
     bool Renderer::DrawRobotSkinned(XMFLOAT3 tint, float glow, bool limbsOnly)
     {
         if (!m_robotSkinVB || !m_robotSkinPosVB || !m_robotSkinIB || !m_skinnedVS || !m_boneCB) return false;
         if (limbsOnly && (!m_robotLimbIB || m_robotLimbIndexCount == 0)) return false;
-        XMMATRIX bones[BoneCount];
+        XMMATRIX bones[RobotBoneCount];
         RobotBones(bones);
-        XMFLOAT4X4 data[BoneCount];
-        for (int i = 0; i < BoneCount; ++i) XMStoreFloat4x4(&data[i], XMMatrixTranspose(bones[i]));
+        XMFLOAT4X4 data[RobotBoneCount];
+        for (int i = 0; i < RobotBoneCount; ++i) XMStoreFloat4x4(&data[i], XMMatrixTranspose(bones[i]));
         m_context->UpdateSubresource(m_boneCB.get(), 0, nullptr, data, 0, 0);
 
         ID3D11Buffer* cb = m_boneCB.get();
@@ -452,10 +661,7 @@ namespace XiWorld
         if (drawn && m_swordEquipped && m_swordLoaded)
         {
             // The sword in the right hand swings with the arm (as in DrawRobot).
-            XMFLOAT3 hand = m_hands[1];
-            XMMATRIX swordLocal = XMMatrixTranslation(0.0f, 0.12f, 0.0f) * XMMatrixRotationX(XMConvertToRadians(110.0f)) *
-                                  XMMatrixTranslation(hand.x, hand.y + 0.07f, hand.z + 0.02f);
-            XMMATRIX world = swordLocal * RightForearmWorld();
+            XMMATRIX world = SwordWorld();
             ID3D11ShaderResourceView* white = m_whiteTexture.get();
             float swing = m_action[ActRightArm] >= 0.0f ? std::sin(XM_PI * m_action[ActRightArm]) : 0.0f;
             DrawMesh(m_swordVB.get(), m_swordIB.get(), DXGI_FORMAT_R32_UINT, m_swordParts[0].start, m_swordParts[0].count, world,

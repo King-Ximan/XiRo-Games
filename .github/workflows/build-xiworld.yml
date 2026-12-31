@@ -11,6 +11,8 @@ on:
       - 'XiWorldPC.sln'
       - 'Shared/**'
       - 'tools/check-no-avx.py'
+      - 'tools/quadruped-test/**'
+      - 'server/xiworld-rooms/**'
       - '.github/workflows/build-xiworld.yml'
   pull_request:
     paths:
@@ -24,6 +26,16 @@ permissions:
   contents: write
 
 jobs:
+  # 1.43: the four-legged rig (XiWorld/Quadruped.cpp) is plain maths; its test runs on its own.
+  rig-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Four-legged movement test (walk, trot, gallop, turn, stand; paws never slide)
+        run: |
+          g++ -std=c++17 -O1 -Wall -DXI_QUAD_STANDALONE -I XiWorld tools/quadruped-test/quadruped_test.cpp XiWorld/Quadruped.cpp -o quadruped-test
+          ./quadruped-test
+
   build:
     runs-on: windows-2022
     steps:
@@ -54,6 +66,96 @@ jobs:
         run: |
           python tools\check-no-avx.py XiWorldPC\x64\Release\XiWorld.exe | Tee-Object no-avx-check.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 1.42: the room server's own tests, then two copies of XiWorld.exe in one room on a local copy of it.
+      - name: Multiplayer self-test (server tests, two players in a room, then in the main world)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path XiWorldPC\x64\Release\XiWorld.exe
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Push-Location server\xiworld-rooms
+          npm ci --no-audit --no-fund
+          node --test test/room.test.mjs test/world.test.mjs
+          if ($LASTEXITCODE -ne 0) { Write-Error "room server tests failed"; exit 1 }
+          # The main world on its own copy of the server, so its test names don't take Destiny's or Tester's.
+          $worldServer = Start-Process node -ArgumentList 'test/local-server.mjs','--port','8788','--admin-key','ownerkey' -PassThru -RedirectStandardOutput ..\..\smoke\mp-world-server-log.txt
+          Start-Sleep -Seconds 2
+          node test/world-e2e.mjs http://127.0.0.1:8788
+          $worldOk = $LASTEXITCODE
+          Stop-Process -Id $worldServer.Id -Force -ErrorAction SilentlyContinue
+          if ($worldOk -ne 0) { Write-Error "main world end-to-end check failed"; exit 1 }
+          $env:XIWORLD_LOG_HEADERS = '1'
+          $server = Start-Process node -ArgumentList 'test/local-server.mjs','--port','8787','--room','TESTXY','--host-key','testkey','--admin-key','ownerkey' -PassThru -RedirectStandardOutput ..\..\smoke\mp-server-log.txt -RedirectStandardError ..\..\smoke\mp-server-errors.txt
+          Start-Sleep -Seconds 2
+          node test/e2e.mjs http://127.0.0.1:8787
+          if ($LASTEXITCODE -ne 0) { Write-Error "room server end-to-end check failed"; exit 1 }
+          Pop-Location
+          try {
+            $probe = [System.Net.WebSockets.ClientWebSocket]::new()
+            $probe.ConnectAsync([Uri]'ws://127.0.0.1:8787/rooms/TESTXY/ws', [Threading.CancellationToken]::None).Wait(5000) | Out-Null
+            ".NET WebSocket probe: $($probe.State)"
+            $probe.Dispose()
+          } catch { ".NET WebSocket probe failed: $_" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("smoke\$name.png")
+            } catch { Write-Warning "Screenshot failed: $_" }
+          }
+          # Each copy has its own folder: the host is Destiny with her jaguar, the guest a player with their own picture.
+          $hostDir = "$env:RUNNER_TEMP\mp-host"; $guestDir = "$env:RUNNER_TEMP\mp-guest"
+          New-Item -ItemType Directory -Force $hostDir, $guestDir, "$guestDir\Avatars" | Out-Null
+          "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$hostDir\profile.txt"
+          "# test`nname=Tester`navatar=custom:me.png`n" | Set-Content -Encoding utf8 "$guestDir\profile.txt"
+          Copy-Item XiWorld\Assets\Square150x150Logo.png "$guestDir\Avatars\me.png"
+          $env:XIWORLD_DATA = $hostDir
+          $ph = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','330','--mp-selftest','host','--mp-server','http://127.0.0.1:8787','--mp-room','TESTXY','--mp-host-key','testkey','--mp-admin-key','ownerkey' -PassThru
+          Start-Sleep -Seconds 4
+          $env:XIWORLD_DATA = $guestDir
+          $pg = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','326','--mp-selftest','guest','--mp-server','http://127.0.0.1:8787','--mp-room','TESTXY' -PassThru
+          Remove-Item Env:\XIWORLD_DATA
+          Start-Sleep -Seconds 40
+          Shot 'multiplayer'
+          if (-not $ph.WaitForExit(330000)) { Stop-Process -Id $ph.Id -Force }
+          if (-not $pg.WaitForExit(60000)) { Stop-Process -Id $pg.Id -Force }
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          Copy-Item "$hostDir\Logs\this-run.txt" smoke\mp-host-log.txt -ErrorAction SilentlyContinue
+          Copy-Item "$guestDir\Logs\this-run.txt" smoke\mp-guest-log.txt -ErrorAction SilentlyContinue
+          $ok = $true
+          foreach ($role in 'host','guest') {
+            $lines = Select-String -Path "smoke\mp-$role-log.txt" -Pattern 'MP self-test|Multiplayer|MP theatre' -ErrorAction SilentlyContinue
+            $lines | ForEach-Object { "mp-${role}: " + $_.Line } | Tee-Object smoke\result.txt -Append
+            if (-not ($lines | Where-Object { $_.Line -match 'Multiplayer self-test: PASS' })) { Write-Warning "$role did not pass"; $ok = $false }
+          }
+          if (-not (Select-String -Path smoke\mp-host-log.txt -Pattern 'sees Tester as custom, picture yes' -Quiet)) { Write-Warning "the host didn't get the guest's picture avatar"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-guest-log.txt -Pattern 'sees Destiny as jaguar' -Quiet)) { Write-Warning "the guest didn't see Destiny as her jaguar"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-host-log.txt -Pattern "MP world: the guest's picture shows after approval" -SimpleMatch -Quiet)) { Write-Warning "the owner's approval didn't show the guest's picture in the main world"; $ok = $false }
+          if (-not (Select-String -Path smoke\mp-guest-log.txt -Pattern 'MP world: my picture was approved' -SimpleMatch -Quiet)) { Write-Warning "the guest wasn't told the picture was approved"; $ok = $false }
+          # The theatre clock: both copies wrote where the show should be at a moment of their own clock (the same
+          # clock on one PC). Moved to the same moment, they must agree within a tenth of a second.
+          function Check($role) {
+            $m = Select-String -Path "smoke\mp-$role-log.txt" -Pattern 'MP theatre check: target ([0-9.\-]+) s at local ([0-9.]+) ms' | Select-Object -First 1
+            if (-not $m) { return $null }
+            return @([double]$m.Matches[0].Groups[1].Value, [double]$m.Matches[0].Groups[2].Value)
+          }
+          $th = Check 'host'; $tg = Check 'guest'
+          if (-not $th -or -not $tg) { Write-Warning "a theatre check line is missing"; $ok = $false }
+          else {
+            $diff = [Math]::Abs(($th[0] + ($tg[1] - $th[1]) / 1000.0) - $tg[0])
+            "theatre: host and guest agree within $([Math]::Round($diff * 1000, 1)) ms" | Tee-Object smoke\result.txt -Append
+            if ($diff -gt 0.1) { Write-Warning "the theatre is $diff s apart"; $ok = $false }
+          }
+          "--- room server log ---"; Get-Content smoke\mp-server-log.txt -ErrorAction SilentlyContinue; Get-Content smoke\mp-server-errors.txt -ErrorAction SilentlyContinue
+          if (-not $ok) { Write-Error "multiplayer self-test failed"; exit 1 }
+          "multiplayer self-test: PASS" | Tee-Object smoke\result.txt -Append
 
       - name: Start test (two 25-second runs in a window, each closing by itself)
         id: smoke
@@ -91,6 +193,20 @@ jobs:
           # 2: a player whose profile is Destiny with her jaguar (the header shows her name and picture).
           "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
           Run 'profile-destiny'
+          # The rig self-test checks XiRo's finger, wrist and ankle joints and every joint of Destiny's jaguar,
+          # logs PASS or FAIL, and shows XiRo in four poses (open hands, fists, grip with toes up, mid-stride)
+          # beside the walking jaguar for the screenshot.
+          "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','30','--rig-selftest' -PassThru
+          Start-Sleep -Seconds 9
+          Shot 'rig-selftest'
+          Start-Sleep -Seconds 8
+          Shot 'rig-selftest-hands'
+          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt" "smoke\rig-selftest-log.txt" -ErrorAction SilentlyContinue
+          $q = Select-String -Path "smoke\rig-selftest-log.txt" -Pattern 'Rig self-test|XiRo:' -ErrorAction SilentlyContinue
+          $q | ForEach-Object { "rig-selftest: " + $_.Line } | Tee-Object smoke\result.txt -Append
+          if (-not ($q | Where-Object { $_.Line -match 'Rig self-test: PASS' })) { Write-Error "rig-selftest did not pass"; exit 1 }
           # 1.41.3: the controls card opens and draws (with a profile set, so the profile screen isn't in front) (screenshot controls-card.png).
           $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','20','--open-controls' -PassThru
           Start-Sleep -Seconds 12
@@ -123,6 +239,53 @@ jobs:
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\XiWorld\Avatars" | Out-Null
           Copy-Item XiWorld\Assets\Square150x150Logo.png "$env:LOCALAPPDATA\XiWorld\Avatars\me.png"
           SelfTest 'picture-selftest' "# test`nname=Tester`navatar=custom:me.png`n" 'Muse player, plays as their own picture avatar' 'tester.txt'
+          # 1.43: the places gallery visits every quest place and the animals (Perro, the jaguar); a picture of each.
+          "# gallery`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
+          New-Item -ItemType Directory -Force smoke\places | Out-Null
+          $log = "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','120','--places-gallery' -PassThru
+          $seen = @{}
+          $deadline = (Get-Date).AddSeconds(150)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            Start-Sleep -Milliseconds 400
+            try {
+              $fs = [System.IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+              $text = (New-Object System.IO.StreamReader($fs)).ReadToEnd(); $fs.Close()
+            } catch { continue }
+            foreach ($m in [regex]::Matches($text, 'Places gallery: ([a-z0-9-]+)')) {
+              $n = $m.Groups[1].Value
+              if ($n -eq 'starting' -or $n -eq 'PASS' -or $seen.ContainsKey($n)) { continue }
+              $seen[$n] = $true
+              Shot "places\$n"
+              "places gallery: $n" | Tee-Object smoke\result.txt -Append
+            }
+          }
+          if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item $log smoke\places-gallery-log.txt -ErrorAction SilentlyContinue
+          Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places|Graphics' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }
+          if (-not (Select-String -Path smoke\places-gallery-log.txt -Pattern 'Places gallery: PASS' -Quiet)) { Write-Error "places gallery did not finish"; exit 1 }
+          # 1.43: the browser on the theatre's extra-large wall: a test page must reach the wall, then a search goes out from the bar.
+          $log = "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','75','--wall-web-test' -PassThru
+          $shot = $false
+          $deadline = (Get-Date).AddSeconds(100)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $fs = [System.IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+              $text = (New-Object System.IO.StreamReader($fs)).ReadToEnd(); $fs.Close()
+            } catch { continue }
+            if (-not $shot -and $text -match 'Wall browser test: (PASS|FAIL|SKIPPED)') { Start-Sleep -Seconds 1; Shot 'wall-browser'; $shot = $true }
+            if ($text -match 'after the search') { Start-Sleep -Seconds 1; Shot 'wall-browser-search'; break }
+          }
+          if (-not $p.WaitForExit(40000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item $log smoke\wall-browser-log.txt -ErrorAction SilentlyContinue
+          Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser|Theatre|CRASH' -ErrorAction SilentlyContinue | ForEach-Object { "wall browser: " + $_.Line } | Tee-Object smoke\result.txt -Append
+          if (Select-String -Path smoke\wall-browser-log.txt -Pattern '!! CRASH' -Quiet) { Write-Error "Crash with the browser on the theatre wall"; exit 1 }
+          if (-not (Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser test: (PASS|SKIPPED)' -Quiet)) { Write-Error "The theatre wall browser test did not pass"; exit 1 }
+          if ((Select-String -Path smoke\wall-browser-log.txt -Pattern 'Wall browser test: PASS' -Quiet) -and -not (Select-String -Path smoke\wall-browser-log.txt -Pattern 'controller keyboard PASS' -Quiet)) { Write-Error "The controller keyboard on the theatre wall did not type the search"; exit 1 }
           Copy-Item smoke\first-start-log.txt smoke\this-run.txt -ErrorAction SilentlyContinue
           Copy-Item smoke\first-start.png smoke\screenshot-15s.png -ErrorAction SilentlyContinue
 

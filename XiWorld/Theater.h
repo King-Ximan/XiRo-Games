@@ -19,6 +19,15 @@ namespace XiWorld
         void PlayUrl(std::wstring const& url);
         bool IsOpen() const { return m_open; }
 
+        // 1.42 shared theatre (Multiplayer.cpp): opens a video paused, and the room's shared clock plays, pauses,
+        // seeks and nudges the speed so every player sees the same moment.
+        void OpenShared(std::wstring const& uri);
+        bool Loaded() const;                 // opened and ready to seek
+        void SetPlaying(bool on);
+        void SetPosition(double seconds);
+        void SetRate(double rate);
+        void SetVolume(double volume);
+
         // Controller while the theater is open. Returns true when it wants to close.
         bool HandleInput(winrt::Windows::Gaming::Input::GamepadReading const& r,
                          winrt::Windows::Gaming::Input::GamepadButtons previous);
@@ -72,6 +81,7 @@ namespace XiWorld
         VideoFormat m_format = VideoFormat::Flat;
         bool m_formatChosen = false;     // picked by the player, so don't guess again
         double m_volume = 0.8;
+        double m_rate = 1.0;
 
         winrt::Windows::Media::Playback::MediaPlayer m_player{ nullptr };
         winrt::event_token m_frameToken{};

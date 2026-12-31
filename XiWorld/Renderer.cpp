@@ -34,7 +34,26 @@ namespace
         XMFLOAT4   params;      // x = time
         XMFLOAT4X4 lightViewProj;   // world -> shadow map
         XMFLOAT4   shadowInfo;      // x texel size, y shadows on, z no HDR target
+        XMFLOAT4   envInfo;         // 1.43: x place (0 the landing world), y quality (1 High), z material
+        XMFLOAT4   placeSun, placeZen, placeHor, placeGlow;   // 1.43: the place's sun and sky colours
     };
+
+    // 1.43: sun and sky colours of each place (0 the landing world, 1 harbour at dusk, 2 lake at sunset,
+    // 3 colosseum, 4 ruins, 5 island, 6 streets, 7 library, 8 lab, 9 theatre). Picked here, not in the shader.
+    struct PlaceColours { XMFLOAT3 sun, zen, hor, glow; };
+    const PlaceColours PlaceColourTable[10] = {
+        { { 3.20f, 2.496f, 1.856f }, { 0.010f, 0.020f, 0.060f }, { 0.07f, 0.08f, 0.15f }, { 0.0f, 0.0f, 0.0f } },
+        { { 2.60f, 1.612f, 1.092f }, { 0.03f, 0.04f, 0.12f },    { 0.55f, 0.28f, 0.22f }, { 1.0f, 0.45f, 0.25f } },
+        { { 3.00f, 1.980f, 1.200f }, { 0.08f, 0.14f, 0.32f },    { 0.85f, 0.48f, 0.26f }, { 1.0f, 0.55f, 0.25f } },
+        { { 3.60f, 3.348f, 2.952f }, { 0.10f, 0.28f, 0.62f },    { 0.62f, 0.72f, 0.82f }, { 1.0f, 0.95f, 0.85f } },
+        { { 3.20f, 2.560f, 1.856f }, { 0.14f, 0.22f, 0.45f },    { 0.80f, 0.62f, 0.42f }, { 1.0f, 0.75f, 0.45f } },
+        { { 3.80f, 3.648f, 3.344f }, { 0.12f, 0.32f, 0.72f },    { 0.62f, 0.78f, 0.92f }, { 1.0f, 1.0f, 0.92f } },
+        { { 3.40f, 3.060f, 2.652f }, { 0.16f, 0.30f, 0.60f },    { 0.78f, 0.78f, 0.80f }, { 1.0f, 0.92f, 0.80f } },
+        { { 1.60f, 1.312f, 0.960f }, { 0.06f, 0.04f, 0.03f },    { 0.16f, 0.10f, 0.06f }, { 0.0f, 0.0f, 0.0f } },
+        { { 0.98f, 1.204f, 1.400f }, { 0.005f, 0.012f, 0.025f }, { 0.02f, 0.06f, 0.10f }, { 0.0f, 0.0f, 0.0f } },
+        { { 0.50f, 0.430f, 0.350f }, { 0.01f, 0.005f, 0.005f },  { 0.04f, 0.015f, 0.015f }, { 0.0f, 0.0f, 0.0f } },
+    };
+    XMFLOAT4 F4(XMFLOAT3 v) { return XMFLOAT4(v.x, v.y, v.z, 0.0f); }
     static_assert(sizeof(SceneConstants) % 16 == 0, "constant buffer must be 16-byte aligned");
 
     constexpr float FogDensity   = 0.03f;
@@ -196,6 +215,7 @@ namespace XiWorld
         XiCrash::Gpu(m_device.get(), static_cast<int>(m_featureLevel));
         XiCrash::Event("Startup: player profile.");
         LoadProfile();
+        LoadGraphicsSetting();   // 1.43: Auto, High, Low or Classic
         XiCrash::Event("Startup: scene, robot and models.");
         CreateScene();
         XiCrash::Event("Startup: screen buffers.");
@@ -609,8 +629,11 @@ namespace XiWorld
         if (FAILED(m_device->CreateShaderResourceView(tex.get(), nullptr, m_robotTexture.put()))) return;
         m_context->GenerateMips(m_robotTexture.get());
 
+        // 1.42: the hand, finger and foot joints measured on the model (tools\rig_xiro.py), after the texture.
+        const uint8_t* rigWeights = ReadRobotRig(file.data() + r.pos, file.data() + file.size(), vertexCount);
+
         // Skin weights so the knees, elbows and waist bend smoothly. Without them XiRo still draws, in rigid parts.
-        try { BuildRobotSkin(verts, vertexCount, reinterpret_cast<const uint32_t*>(idx)); }
+        try { BuildRobotSkin(verts, vertexCount, reinterpret_cast<const uint32_t*>(idx), rigWeights); }
         catch (...) { m_robotSkinVB = nullptr; m_robotSkinPosVB = nullptr; m_robotSkinIB = nullptr; }
 
         m_robotLoaded = true;
@@ -994,6 +1017,7 @@ namespace XiWorld
     void Renderer::BuildStreet()
     {
         m_objects.clear();
+        m_animalRigs.clear();
         m_held = m_target = m_fetchTarget = m_aimLock = -1;
         m_citySelected = 0;
         m_cityUndo.clear();
@@ -1282,6 +1306,7 @@ namespace XiWorld
             o.held = false;
             o.velocity = XMFLOAT3(0, 0, 0);
             m_held = -1;
+            m_grabAnim = 0.0f;   // 1.42: the hands open to let it go
             m_actionLabel = L"Dropped";
             m_actionLabelTime = 1.0f;
             return;
@@ -1298,6 +1323,7 @@ namespace XiWorld
             m_objects[f].held = true;
             m_actionLabel = L"Took a fruit from the store";
             m_actionLabelTime = 1.2f;
+            m_grabAnim = 0.0f;
             m_audio.Play(Sound::Pickup);
             return;
         }
@@ -1316,6 +1342,7 @@ namespace XiWorld
         o.tipVel = 0.0f;
         m_actionLabel = L"Picked up";
         m_actionLabelTime = 1.0f;
+        m_grabAnim = 0.0f;   // 1.42: the hands open as they reach, then close on it
         m_audio.Play(Sound::Pickup);
     }
 
@@ -1359,7 +1386,11 @@ namespace XiWorld
         // in the page on the Xbox). View closes it.
         m_web.Layout(m_mode == StereoMode::SideBySide ? 1 : m_mode == StereoMode::TopBottom ? 2 : 0);
         if (m_web.TakeClosed()) m_actionLabel = L"Browser closed", m_actionLabelTime = 1.5f;
+#ifdef XI_DESKTOP
+        m_keys.SetPointerFree(m_web.IsOpen() || (m_theater.IsOpen() && m_wallWebOn));   // 1.43: the pointer clicks the wall's page
+#else
         m_keys.SetPointerFree(m_web.IsOpen());
+#endif
         if (m_web.IsOpen())
         {
             m_keys.SetTyping(true);
@@ -1429,6 +1460,18 @@ namespace XiWorld
             if (m_gamebar)
             {
                 UpdateGamebar(r, m_prevButtons);
+                m_prevButtons = r.Buttons;
+                m_prevLT = r.LeftTrigger;
+                m_prevRT = r.RightTrigger;
+                m_crouch = std::clamp(m_crouch - 6.0f * dt, 0.0f, 1.0f);
+                UpdatePlayer(dt, 0.0f, 0.0f, false);
+                return;
+            }
+
+            // 1.42: the Multiplayer panel takes the controller while open.
+            if (m_mpPanel)
+            {
+                UpdateMpPanel(r, m_prevButtons);
                 m_prevButtons = r.Buttons;
                 m_prevLT = r.LeftTrigger;
                 m_prevRT = r.RightTrigger;
@@ -1647,6 +1690,7 @@ namespace XiWorld
                     m_held = m_fetchTarget;
                     m_objects[m_held].held = true;
                     m_objects[m_held].velocity = XMFLOAT3(0, 0, 0);
+                    m_grabAnim = 0.0f;
                     m_audio.Play(Sound::Pickup);
                     m_actionLabel = L"Fetched";
                     m_actionLabelTime = 1.0f;
@@ -1799,7 +1843,7 @@ namespace XiWorld
                     o.flash = 1.2f;
                 }
             }
-            if (o.kind == ObjectKind::Animal) { UpdateAnimal(o, dt); continue; }
+            if (o.kind == ObjectKind::Animal) { UpdateAnimal(o, dt); UpdateAnimalRig(o, dt); continue; }
             if (o.isStatic) continue;
             if (o.held)
             {
@@ -1896,6 +1940,7 @@ namespace XiWorld
     void Renderer::UpdateCamera()
     {
         if (m_theater.IsOpen()) { TheaterCamera(); return; }
+        if (m_rigShowcase) { RigShowcaseCamera(); return; }   // --rig-selftest
         float sinY = std::sin(m_yaw), cosY = std::cos(m_yaw);
         float viewPitch = m_thirdPerson ? m_pitch : std::max(-1.45f, m_pitch - FirstPersonDip());   // first person: a kick tips the view down
         float cosP = std::cos(viewPitch), sinP = std::sin(viewPitch);
@@ -2017,8 +2062,10 @@ namespace XiWorld
                 }
                 break;
             }
+            if (cmd == VoiceCommand::GoToPlayer) { MpVoiceGoTo(heard); break; }   // 1.42
             if (cmd == VoiceCommand::CityMenu || cmd == VoiceCommand::CloseCityMenu || cmd == VoiceCommand::CityPlace)
             {
+                if (MpInRoom()) { m_pendingReply = L"No building in multiplayer."; break; }
                 HandleCityVoice(cmd, heard);
                 break;
             }
@@ -2116,9 +2163,13 @@ namespace XiWorld
         UpdateKeyboard();
         UpdateTheater(dt);
         UpdatePose(dt);
+        if (JaguarBody()) UpdateJaguarPose(dt);
         UpdateObjects(dt);
         UpdateStars(dt);
         UpdateQuests(dt);   // 1.41
+        UpdatePlaces(dt);   // 1.43: into and out of the quests' places
+        UpdateQuestSparks(dt);
+        MpUpdate(dt);       // 1.42 multiplayer and the plaza theatre
         UpdateCamera();
         m_target = (m_held < 0) ? FindTarget() : -1;
         UpdateAim();
@@ -2364,6 +2415,9 @@ namespace XiWorld
     {
         if (m_theater.IsOpen()) { DrawTheatre(eye); return; }   // the theatre hall replaces Xi World
 
+        // 1.43: a quest's own place replaces the landing world while the quest is played.
+        if (m_place != 0) { DrawPlace(eye); return; }
+
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
 
         DrawSky();
@@ -2375,10 +2429,11 @@ namespace XiWorld
             if (!m_objects[i].hologram) DrawObject(i);
 
         DrawQuestWorld(false);   // 1.41: emblems, riddle post, package, guardian, clues, kiosk, fishing line
+        MpDrawWorld(false);      // 1.42: the XiWorld Theatre and the other players in the room
         DrawRamps();
         DrawBike();
         if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
-        else if (!JaguarBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
+        else if (!AnimalBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
         DrawStars();
 
         std::vector<std::pair<float, int>> holograms;
@@ -2396,6 +2451,7 @@ namespace XiWorld
         m_context->OMSetDepthStencilState(m_depthReadOnly.get(), 0);
         for (auto const& h : holograms) DrawObject(h.second);
         DrawQuestWorld(true);    // 1.41: harbour and Star Ferry, pylon, Peak, wreck, lake, bay, drop pad
+        MpDrawWorld(true);       // 1.42: the theatre's marquee
         m_context->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
         m_context->OMSetDepthStencilState(nullptr, 0);
     }
@@ -2415,6 +2471,7 @@ namespace XiWorld
         if (o.respawn > 0.0f) glowBoost += 2.5f * (0.5f + 0.5f * std::sin(m_time * 60.0f));   // fading out
         float mode = o.hologram ? ModeHologram : ModeSolid;
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
+        if (o.kind == ObjectKind::Animal && DrawAnimalRig(o, mode, glowBoost)) return;   // 1.43: real legs
 
         for (auto const& p : o.pieces)
         {
@@ -2430,22 +2487,14 @@ namespace XiWorld
 
     void Renderer::DrawRobot()
     {
+        // 1.42: --rig-selftest shows XiRo's hands and feet in four poses beside the walking jaguar.
+        if (m_rigShowcase) { DrawRigShowcase(); return; }
+        // 1.43: the jaguar and XiRo Perro walk on four real bending legs.
+        if (AnimalBody()) { DrawAnimalAvatar(); return; }
         // 1.39: a player whose avatar is the jaguar walks Xi World as the jaguar.
         if (JaguarBody())
         {
-            if (m_jaguarBody.empty()) m_jaguarBody = JaguarPieces(false);
-            ID3D11ShaderResourceView* white = m_whiteTexture.get();
-            float step = std::fabs(std::sin(m_time * 9.0f)) * 0.03f * std::min(1.0f, m_moveAmount);
-            XMMATRIX base = XMMatrixTranslation(0.0f, step, 0.0f) * RobotBase();
-            for (auto const& p : m_jaguarBody)
-            {
-                ID3D11Buffer* vb = m_cubeVB.get();
-                ID3D11Buffer* ib = m_cubeIB.get();
-                UINT count = m_cubeIndexCount;
-                if (p.mesh == MeshKind::Sphere)   { vb = m_sphereVB.get(); ib = m_sphereIB.get(); count = m_sphereIndexCount; }
-                if (p.mesh == MeshKind::Cylinder) { vb = m_cylVB.get();    ib = m_cylIB.get();    count = m_cylIndexCount; }
-                DrawMesh(vb, ib, DXGI_FORMAT_R16_UINT, 0, count, PieceMatrix(p) * base, p.color, p.emissive, ModeSolid, white);
-            }
+            DrawJaguarBody(m_playerPos, m_bodyYaw, m_jagPose);
             return;
         }
         // 1.41: a player whose avatar is their own picture walks as themselves, never as XiRo.
@@ -2506,7 +2555,7 @@ namespace XiWorld
                 XMMatrixTranslation(0.0f, 0.12f, 0.0f) *                 // grip centre to the origin
                 XMMatrixRotationX(XMConvertToRadians(110.0f)) *          // blade forward, tipped down
                 XMMatrixTranslation(hand.x, hand.y + 0.07f, hand.z + 0.02f);
-            XMMATRIX world = swordLocal * (m_robotSkinVB ? RightForearmWorld() : PartMatrix(PartRightArm));
+            XMMATRIX world = m_robotSkinVB ? SwordWorld() : swordLocal * PartMatrix(PartRightArm);
             ID3D11ShaderResourceView* white = m_whiteTexture.get();
             float swing = m_action[ActRightArm] >= 0.0f ? std::sin(XM_PI * m_action[ActRightArm]) : 0.0f;
             DrawMesh(m_swordVB.get(), m_swordIB.get(), DXGI_FORMAT_R32_UINT,
@@ -2535,6 +2584,19 @@ namespace XiWorld
         c.params = XMFLOAT4(m_time, m_drawAlpha, m_drawRim, m_drawHalf);
         XMStoreFloat4x4(&c.lightViewProj, XMMatrixTranspose(XMLoadFloat4x4(&m_lightViewProj)));
         c.shadowInfo = XMFLOAT4(1.0f / 2048.0f, m_shadowsOn ? 1.0f : 0.0f, (m_hdrTex && !m_xrPass) ? 0.0f : 1.0f, 0.0f);
+        // 1.43: inside a place, hologram and plain parts are drawn solid with a real material picked from their colour.
+        float mat = m_drawMat;
+        if (m_richDraw && texture == m_whiteTexture.get() && (mode < 0.5f || (mode > 1.5f && mode < 2.5f)))
+        {
+            if (mat <= 0.0f) mat = MatForColour(color, emissive);
+            mode = 0.0f;
+            c.lightDir.w = 0.0f;
+        }
+        c.envInfo = XMFLOAT4(static_cast<float>(m_drawPlace), m_gfxHigh ? 1.0f : 0.0f, mat, 0.0f);
+        {
+            PlaceColours const& pc = PlaceColourTable[std::clamp(m_drawPlace, 0, 9)];
+            c.placeSun = F4(pc.sun); c.placeZen = F4(pc.zen); c.placeHor = F4(pc.hor); c.placeGlow = F4(pc.glow);
+        }
         m_context->UpdateSubresource(m_constantBuffer.get(), 0, nullptr, &c, 0, 0);
 
         UINT stride = sizeof(Vertex);
@@ -2579,6 +2641,7 @@ namespace XiWorld
         }
         m_d2dContext->SetTransform(D2D1::Matrix3x2F::Identity());
 
+        DrawPlaceFade();   // 1.43: the fade between places
         HRESULT hr = m_d2dContext->EndDraw();
         if (hr != D2DERR_RECREATE_TARGET) check_hresult(hr);
     }
@@ -2603,11 +2666,13 @@ namespace XiWorld
         if (m_gamebar) { DrawGamebarPanel(); return; }
         if (m_controlsCard) { DrawControlsCard(); return; }   // 1.41.3
         if (m_questPanel) { DrawQuestPanel(); return; }   // 1.41 quests
+        if (m_mpPanel) { DrawMpPanel(); return; }         // 1.42 multiplayer
         if (m_quiz.open) { DrawQuiz(); return; }
         if (m_relicPuzzle.open) { DrawQuestPrompt(); DrawRelicPuzzle(); return; }
         if (m_fishing.open) { DrawQuestPrompt(); DrawFishingHud(); return; }
         if (m_cityMenu) DrawCityMenuPanel();
         DrawQueueTags();
+        MpDrawTags();       // 1.42: names, phrases and emotes over the other players
         DrawPlayerTag();
         DrawQuestTracker();
         DrawQuestPrompt();
@@ -2862,6 +2927,15 @@ namespace XiWorld
         SceneObject o;
         o.kind = ObjectKind::Animal;
         o.hologram = true;
+        switch (type)   // 1.43: these walk on four real bending legs (AnimalRigs.cpp)
+        {
+        case AnimalType::Deer:    o.rigSpecies = static_cast<int>(Quad::Species::Deer); break;
+        case AnimalType::Bear:    o.rigSpecies = static_cast<int>(Quad::Species::Bear); break;
+        case AnimalType::Lion:    o.rigSpecies = static_cast<int>(Quad::Species::Lion); break;
+        case AnimalType::Lioness: o.rigSpecies = static_cast<int>(Quad::Species::Lioness); break;
+        case AnimalType::Tiger:   o.rigSpecies = static_cast<int>(Quad::Species::Tiger); break;
+        default: break;
+        }
         o.gravity = false;
         o.home = home;
         o.wanderRadius = radius;

@@ -1,6 +1,6 @@
 // XiWorld skinned vertex shader for XiRo: each vertex follows up to two bones (pelvis, torso,
-// upper arms, forearms, thighs, shins), blended near the joints so knees, elbows and the
-// waist bend smoothly instead of hinging like rigid parts. Shader model 4.0.
+// upper arms, forearms, thighs, shins, hands, three segments on every finger and thumb, feet and
+// toes), blended near the joints so they bend smoothly instead of hinging like rigid parts. Shader model 4.0.
 cbuffer SceneConstants : register(b0)
 {
     matrix world;
@@ -13,7 +13,7 @@ cbuffer SceneConstants : register(b0)
 
 cbuffer Bones : register(b1)
 {
-    matrix bones[10];   // model space, rest pose -> posed
+    matrix bones[46];   // model space, rest pose -> posed (RobotBoneCount in Renderer.h)
 };
 
 struct VSIn

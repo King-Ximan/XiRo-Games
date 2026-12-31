@@ -1,0 +1,13 @@
+{
+  "name": "xiworld-rooms",
+  "private": true,
+  "type": "module",
+  "description": "XiWorld 1.42 multiplayer room server (Cloudflare Worker + Durable Objects)",
+  "scripts": {
+    "test": "node --test test/room.test.mjs test/world.test.mjs",
+    "local": "node test/local-server.mjs"
+  },
+  "devDependencies": {
+    "ws": "8.18.3"
+  }
+}

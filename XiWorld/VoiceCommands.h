@@ -33,6 +33,7 @@ namespace XiWorld
         Fly, Land, SuperJump, RideBike, GetOffBike,
         GunStockOn, GunStockOff, CalibrateGun, SwapGunHand,   // 1.37: gun stock for two VR controllers
         QuestsOpen, QuestsClose, QuestCheck,                  // 1.41: the quest list, and using a quest spot
+        GoToPlayer,                                           // 1.42: "go to Destiny" (a player in your group or room)
         Unrecognized,   // heard something, but not a command (no phrases)
         Count
     };
@@ -50,6 +51,8 @@ namespace XiWorld
         void Enable();
         void Disable();
         bool Wanted() const { return m_wanted.load(); }
+        // 1.42: the other players' Muse names, for "go to <name>". A change restarts listening (only while voice is on).
+        void SetPlayerNames(std::vector<std::wstring> names);
 
     private:
         winrt::fire_and_forget Start();
@@ -61,5 +64,6 @@ namespace XiWorld
         std::atomic<VoiceStatus> m_status{ VoiceStatus::Off };
         std::atomic<bool> m_wanted{ false };
         std::atomic<unsigned> m_generation{ 0 };
+        std::vector<std::wstring> m_playerNames;   // read when listening starts
     };
 }

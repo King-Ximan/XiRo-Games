@@ -10,6 +10,13 @@
 #include "KeyboardMouse.h"
 #include "XrHeadset.h"
 #include "WebBrowser.h"
+#include "WallBrowser.h"
+#include "Quadruped.h"
+#include "NetRoom.h"
+#include <winrt/Windows.Data.Json.h>
+#include <array>
+#include <deque>
+#include <map>
 
 namespace XiWorld
 {
@@ -21,6 +28,16 @@ namespace XiWorld
 
     // Robot body parts, in the order stored in Assets/xiro.bin.
     enum RobotPart { PartBody = 0, PartLeftArm, PartRightArm, PartLeftLeg, PartRightLeg, PartCount };
+    // XiRo's skeleton (RobotPose.cpp, the same order as tools/rig_xiro.py and SkinnedVertexShader.hlsl).
+    // 1.42 adds the hands, feet, toes and three segments on each finger and thumb.
+    enum RobotBone
+    {
+        BonePelvis = 0, BoneTorso, BoneUpperArmL, BoneForearmL, BoneUpperArmR, BoneForearmR,
+        BoneThighL, BoneShinL, BoneThighR, BoneShinR,
+        BoneHandL, BoneHandR, BoneFootL, BoneFootR, BoneToesL, BoneToesR,
+        BoneFingers,                                   // + side * 15 + finger * 3 + segment (finger 0 is the thumb)
+        RobotBoneCount = BoneFingers + 30
+    };
 
     // Timed moves started by a button.
     enum Action { ActLeftArm = 0, ActRightArm, ActLeftKick, ActRightKick, ActCount };
@@ -85,6 +102,8 @@ namespace XiWorld
         float wanderTimer = 0.0f;
         float walkSpeed = 0.0f;
         float walkBob = 0.0f;
+        int   rigSpecies = -1;          // 1.43: a four-legged animal that walks with real bending legs (Quad::Species)
+        int   rig = -1;                 // its rig in m_animalRigs
     };
 
     // A thrown ninja star.
@@ -127,6 +146,18 @@ namespace XiWorld
         float twist = 0.0f, pitch = 0.0f, drop = 0.0f;   // waist turn and lean, hips lowered by bent legs
         float shoulder[2]{}, armOut[2]{}, elbow[2]{};    // [0] left, [1] right
         float hip[2]{}, legOut[2]{}, knee[2]{};
+        // 1.42: hands and feet. curl 1 = fist, 0 = as modelled, -1 = straight fingers; the thumb on its own.
+        // wrist > 0 bends the hand toward the palm; ankle > 0 points the toes down; toe < 0 bends them up.
+        float curl[2]{}, thumb[2]{}, wrist[2]{}, ankle[2]{}, toe[2]{};
+    };
+    // 1.42: Destiny's jaguar's skeleton (Rig.cpp). Legs: 0 front left, 1 front right, 2 back left, 3 back right.
+    constexpr int JaguarBoneCount = 23;
+    struct JaguarPose
+    {
+        float drop = 0.0f, hipsPitch = 0.0f, spinePitch = 0.0f, spineYaw = 0.0f;
+        float neckPitch = 0.0f, neckYaw = 0.0f, headPitch = 0.0f, headYaw = 0.0f, jaw = 0.0f, breathe = 0.0f;
+        float upper[4]{}, lower[4]{}, paw[4]{}, out[4]{}, flick[4]{};   // shoulder/hip, elbow/knee, wrist/ankle; swipe out; claws
+        float tailYaw[4]{}, tailPitch[4]{}, ear[2]{};
     };
     struct RobotJoints
     {
@@ -250,6 +281,42 @@ namespace XiWorld
     };
     std::vector<Piece> JaguarPieces(bool seated);   // Destiny's jaguar, seated as in her picture or standing
     std::vector<Piece> HoloFigurePieces();
+    // 1.43: a sparkle from a quest moment (an emblem found, a strike, a catch), drawn as a glowing bead.
+    struct QuestSpark { DirectX::XMFLOAT3 pos{}, vel{}, colour{}; float life = 0.0f, max = 1.0f; };
+    std::vector<Piece> JaguarFacePieces();                              // 1.43: hung on the rig's head
+    std::vector<Piece> JaguarSpotPieces(DirectX::XMFLOAT3 halfSize);    // 1.43: rosettes on the rig's body
+
+    // 1.42 multiplayer (Multiplayer.cpp): another player in the room, as their Muse name and avatar.
+    struct RemotePlayer
+    {
+        std::wstring id, name, avatar;             // avatar: xiro, jaguar (Destiny's alone) or custom (their picture)
+        bool host = false;
+        std::string pic;                           // a picture avatar's 128 x 128 PNG, base64
+        winrt::com_ptr<ID3D11ShaderResourceView> picTex;
+        bool picTried = false;
+        struct Snap { double t; DirectX::XMFLOAT3 p; float yaw; };
+        std::deque<Snap> snaps;                    // recent positions, shown a tenth of a second behind
+        DirectX::XMFLOAT3 pos{ 0.0f, -100.0f, 0.0f };
+        float yaw = 0.0f, walkPhase = 0.0f, move = 0.0f, fade = 0.0f, hi5Flash = 0.0f;
+        std::wstring anim = L"idle", held;
+        std::wstring bubble;
+        float bubbleTime = 0.0f;
+        int   emote = -1;
+        float emoteTime = 0.0f;
+        bool  muted = false;                       // hidden by this player (their phrases, emotes and voice)
+        int   poses = 0;
+        bool  voiceOn = false, voiceMuted = false; // 1.42 voice: they turned voice on; the host turned it off
+        float talkTime = 0.0f;                     // > 0 while their voice is arriving
+    };
+    struct MpPiece { std::wstring item, owner; DirectX::XMFLOAT3 p{}; float r = 0.0f; };
+    struct MpTheatreState
+    {
+        std::wstring mode, src, title, controller;
+        bool playing = false;
+        double pos = 0.0, at = 0.0;                // at: server time (ms) the position was set
+        int rev = -1;
+        std::vector<std::array<std::wstring, 3>> list;   // mode, src, title
+    };
 
     class Renderer
     {
@@ -257,7 +324,8 @@ namespace XiWorld
 #ifdef XI_DESKTOP
         // Windows PC desktop build (XiWorld.exe): the game draws straight into a plain window.
         void Initialize(HWND window);
-        bool OnWindowMessage(UINT msg, WPARAM wp, LPARAM lp) { return m_keys.OnMessage(msg, wp, lp); }
+        bool OnWindowMessage(UINT msg, WPARAM wp, LPARAM lp) { if (WallWebMessage(msg, wp, lp)) return true; return m_keys.OnMessage(msg, wp, lp); }
+        void StartWallWebTest();   // 1.43: --wall-web-test, the build check for the browser on the theatre wall
         const wchar_t* GpuKind() const { return m_softwareGpu ? L"software renderer" : L"graphics device"; }
 #else
         // 1.32: the app runs on XAML; the game draws into a SwapChainPanel under the web browser.
@@ -274,6 +342,7 @@ namespace XiWorld
         void OnResize();
         void Update();
         void Render();
+        void StartPlacesGallery();             // 1.43: --places-gallery visits every place for the build check's pictures
         void Present();
         void Trim();
         void SaveOnSuspend() {}   // nothing to keep when the app is put away
@@ -312,7 +381,20 @@ namespace XiWorld
         DirectX::XMMATRIX PartMatrix(int part) const;
         // Skinned XiRo with bending knees, elbows and waist (RobotPose.cpp).
         void ComputeJoints();
-        void BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices);
+        void BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices, const uint8_t* rigWeights);
+        const uint8_t* ReadRobotRig(const uint8_t* at, const uint8_t* end, uint32_t vertexCount);   // 1.42: the SKIN chunk
+        DirectX::XMMATRIX SwordWorld() const;         // the sword's grip in XiRo's right fist
+        // 1.42: Destiny's jaguar with all its joints, and the rig self-test (Rig.cpp).
+        void BuildJaguarRig();
+        void UpdateJaguarPose(float dt);
+        void JaguarBones(JaguarPose const& pose, DirectX::XMMATRIX* out) const;
+        void DrawJaguarBody(DirectX::XMFLOAT3 at, float yaw, JaguarPose const& pose);
+    public:
+        void StartRigSelfTest();               // --rig-selftest on XiWorld.exe: checks every new joint, shows the poses
+    private:
+        void RigSelfTestCheck();
+        void DrawRigShowcase();
+        void RigShowcaseCamera();
         void UpdatePose(float dt);
         void RobotBones(DirectX::XMMATRIX* out) const;
         DirectX::XMMATRIX RobotRoot() const;
@@ -380,12 +462,72 @@ namespace XiWorld
         void DrawQuestPrompt();
         void DrawPlayerTag();
         void QuestSelfTestStep(float dt);
-        void DrawNameTag(std::wstring const& name, DirectX::XMFLOAT3 head, int badges);
+        void DrawNameTag(std::wstring const& name, DirectX::XMFLOAT3 head, int badges, bool always = false);   // always: a phrase or emote bubble (not hidden until aimed at)
         std::wstring BadgeText(int badges, int perLine = 99) const;
         // 1.41 (Xi: players play as themselves): a picture avatar's own body, a hologram figure carrying their picture.
         bool PictureBody() const { return EffectiveAvatar().rfind(L"custom:", 0) == 0; }
         ID3D11ShaderResourceView* AvatarTexture();
         void DrawPictureBody();
+        // 1.42 multiplayer (Multiplayer.cpp): rooms, other players, the shared street and the plaza theatre.
+    public:
+        void StartMpSelfTest(std::wstring const& role, std::wstring const& server, std::wstring const& room, std::wstring const& hostKey, std::wstring const& adminKey);
+        bool MpSelfTestDone() const { return m_mpSelfTest && m_mpTestStep >= 100; }   // the build closes the copy then
+    private:
+        struct MpRow { std::wstring label; int action = 0; int arg = 0; std::wstring id; };
+        void LoadMpSettings();
+        void SaveMpSettings();
+        bool MpInRoom() const;
+        void MpCreateRoom();
+        void MpJoin(std::wstring const& code, std::wstring const& hostKey);
+        void MpJoinWorld(std::wstring const& friendName);
+        void MpVoiceGoTo(std::wstring const& heard);   // "go to Destiny": walk to that player
+        // 1.42 player voice (Xi, Dec 29: private rooms and the main world). Off until the player turns it on; push-to-talk (B) or open mic.
+        void MpSetVoiceChat(bool on);
+        void MpUpdateVoice();
+        void MpHearVoice(std::wstring const& id, std::string const& data);
+        bool m_mpVoiceChat = false, m_mpVoiceOpenMic = false, m_mpMeVoiceMuted = false, m_mpTalking = false;
+        int  m_mpVoiceSeq = 0;
+        int  m_mpPosesSent = 0;   // self-test diagnostics
+        double m_mpArrivedMs = 0.0;   // LocalMs() when the message being handled arrived
+        bool m_mpTestHeardSay = false;   // self-test: the other copy's phrase arrived
+        std::wstring m_mpVoiceNames;                    // the names last given to voice commands (joined)
+        int  MpTypeLength() const;
+        void MpTypeDone();
+        ID2D1Bitmap1* MpPendingBitmap(int index);
+        void MpLeave(const wchar_t* why);
+        std::string MpOwnPicture();
+        ID3D11ShaderResourceView* MpPictureTexture(RemotePlayer& p);
+        void MpUpdate(float dt);
+        void MpTickRejoin(float dt);
+        void MpTickTimers(float dt);
+        void MpSendPose(float dt);
+        void MpUpdateRemotes(float dt);
+        void MpAddRemote(winrt::Windows::Data::Json::JsonObject const& o);
+        void MpReadTheatre(winrt::Windows::Data::Json::JsonObject const& st);
+        double MpTheatreTarget(double serverNow) const;
+        std::wstring MpName(std::wstring const& id) const;
+        void MpHandle(std::string const& text);
+        void MpApplyPiece(winrt::Windows::Data::Json::JsonObject const& piece, std::wstring const& by, int64_t clientRef);
+        void MpRemovePiece(int pid);
+        void MpSyncCity(float dt);
+        void UpdatePlazaTheatre(float dt);
+        void MpTheatre(const char* op, std::string const& extra = std::string());
+        bool MpTheatreControl() const;
+        void MpLoadHostList();
+        void DrawMpRemote(RemotePlayer& p);
+        void DrawPlazaTheatre(bool holograms);
+        void MpDrawWorld(bool holograms);
+        void MpDrawTags();
+        void OpenMpPanel();
+        void CloseMpPanel();
+        std::vector<MpRow> MpRows() const;
+        void MpScanVideos();
+        void MpDo(MpRow const& row);
+        void UpdateMpPanel(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous);
+        void MpTypeChar(wchar_t c);
+        void DrawMpPanel();
+        void MpSelfTestStep(float dt);
+        bool MakeCityObject(std::wstring const& item, DirectX::XMFLOAT3 position, float yaw, SceneObject& out) const;   // CityBuilder.cpp
         // Relic Hunt and Guardian Gauntlet (QuestsAdvanced.cpp).
         void BuildAdvancedModels();
         bool AdvancedInteract();
@@ -477,6 +619,32 @@ namespace XiWorld
         void LoadGunStock();
         void ClearColor(float clear[4]) const;
         void DrawRobot();
+        // 1.43: places (Places.cpp): each quest opens into its own updated-graphics environment.
+        void DetectGraphics();
+        void LoadGraphicsSetting();
+        void SaveGraphicsSetting();
+        void CycleGraphicsSetting();
+        std::wstring GraphicsSettingText() const;
+        static int QuestPlace(int quest);
+        int  PlayingQuest() const;
+        int  WantedPlace() const;
+        void UpdatePlaces(float dt);
+        void LeaveQuestPlace();
+        static float MatForColour(DirectX::XMFLOAT3 c, float emissive);
+        void DrawPlace(float eye);
+        void DrawPlaceScenery(int place);
+        void DrawPlaceFade();
+        void QuestBurst(DirectX::XMFLOAT3 at, DirectX::XMFLOAT3 colour, int count, float speed);
+        void UpdateQuestSparks(float dt);
+        void DrawQuestSparks();
+        void PlacesGalleryStep(float dt);
+        // 1.43: four-legged bodies (AnimalRigs.cpp).
+        bool PerroBody() const { return EffectiveAvatar() == L"perro"; }
+        bool AnimalBody() const { return JaguarBody() || PerroBody(); }
+        void DrawAnimalAvatar();
+        void UpdateAnimalRig(SceneObject& o, float dt);
+        bool DrawAnimalRig(SceneObject const& o, float mode, float glowBoost);
+        void DrawQuadShapes(Quad::Rig const& rig, float mode, float glow, DirectX::XMFLOAT3 const* tint);
         void DrawMesh(ID3D11Buffer* vb, ID3D11Buffer* ib, DXGI_FORMAT indexFormat,
                       UINT startIndex, UINT indexCount,
                       DirectX::FXMMATRIX world, DirectX::XMFLOAT3 color,
@@ -500,6 +668,22 @@ namespace XiWorld
         void CreateScreenQuad();
         void DrawTheatre(float eye);
         void DrawTheaterHud();
+        // 1.43: the browser on the theatre's extra-large wall, with its small search and control bar (PC; TheatreWorld.cpp).
+#ifdef XI_DESKTOP
+        bool WebWall() const { return m_wallWebOn; }
+        void ToggleWallWeb();
+        bool WallWebInput(winrt::Windows::Gaming::Input::GamepadReading const& r, winrt::Windows::Gaming::Input::GamepadButtons previous, float dt);
+        void UpdateWallWeb(float dt);
+        void DrawWallWebBar();
+        bool WallWebMessage(UINT msg, WPARAM wp, LPARAM lp);
+        bool WallWebTyping() const { return m_theater.IsOpen() && m_wallWebOn && (m_wallBarFocus || m_wallWeb.PageTyping()); }
+        void WallWebChar(wchar_t c);
+        void WallWebSubmit();
+        void WallBarPress(int item);
+        bool WallPagePoint(float mx, float my, double& px, double& py) const;
+#else
+        bool WebWall() const { return false; }
+#endif
 
         // XiRo talks back and carries out tasks (Tasks.cpp).
         void Say(std::wstring const& text);
@@ -655,6 +839,21 @@ namespace XiWorld
         winrt::com_ptr<ID3D11Buffer>             m_boneCB;
         RobotPose         m_pose;
         RobotJoints       m_joints;
+        // 1.42: XiRo's measured hand, finger and foot joints (from the SKIN chunk in Assets\xiro.bin).
+        bool              m_rigLoaded = false;
+        DirectX::XMFLOAT3 m_rigPivot[RobotBoneCount]{};
+        DirectX::XMFLOAT3 m_rigAxis[RobotBoneCount]{};
+        float             m_rigFist[RobotBoneCount]{};      // a finger joint's angle in a closed fist
+        float             m_rigOpen[RobotBoneCount]{};      // and with the finger straight
+        DirectX::XMFLOAT3 m_rigGrip[2]{};                   // inside each closed fist
+        float             m_grabAnim = -1.0f;               // picking up or putting down: the hands open, then close
+        std::vector<Piece>   m_jagPieces;                    // the jaguar's coat, face and legs
+        std::vector<uint8_t> m_jagBone;                      // the joint each piece moves with
+        DirectX::XMFLOAT3    m_jagPivot[JaguarBoneCount]{};
+        JaguarPose           m_jagPose;
+        bool                 m_rigShowcase = false;          // --rig-selftest
+        float                m_rigShownAt = -1.0f;
+        bool                 m_rigCloseUp = false;
         winrt::com_ptr<ID3D11Buffer>             m_swordVB;
         winrt::com_ptr<ID3D11Buffer>             m_swordIB;
         MeshPart          m_swordParts[2];      // blade, hilt
@@ -722,6 +921,77 @@ namespace XiWorld
         winrt::com_ptr<ID2D1Bitmap1> m_avatarIcon;
         ID2D1DeviceContext* m_avatarIconContext = nullptr;
         std::vector<Piece> m_jaguarBody;
+        // 1.43: real four-legged movement (Quadruped.h, AnimalRigs.cpp).
+        int   m_place = 0;            // 1.43: the place drawn now (0 the landing world)
+        float m_placeFade = 0.0f;     // black fade between places, 0..1
+        int   m_gfxSetting = 0;       // 0 Auto, 1 High, 2 Low, 3 Classic (graphics.txt)
+        bool  m_gfxAutoLow = false;
+        std::wstring m_gfxWhy;
+        bool  m_richDraw = false;     // inside a place: hologram and plain parts are drawn solid with real materials
+        std::vector<QuestSpark> m_sparks;
+        int   m_galleryPlace = -1, m_galleryStep = -1;
+        float m_galleryTimer = 0.0f;
+        QuestProgress m_gallerySaved;
+        std::wstring m_avatarOverride; // the gallery's avatar for a picture (never saved)
+        int   m_drawPlace = 0;        // 1.43: which place's sky and light the next draws use (0 the landing world)
+        float m_drawMat = 0.0f;       // 1.43: the material of the next draw (0 the classic look)
+        bool  m_gfxHigh = true;       // 1.43: High graphics (Low on the Celeron laptop: Auto)
+        Quad::Rig m_playerRig;
+        int   m_playerRigSpecies = -1;
+        float m_playerRigTime = -1.0f;
+        std::vector<Quad::Rig> m_animalRigs;
+        std::vector<Piece> m_jaguarFace, m_jaguarSpots;
+        // 1.42 multiplayer.
+        std::unique_ptr<RoomLink> m_mpLink;
+        ServerClock m_mpClock;
+        bool m_mpSettingsLoaded = false;
+        std::wstring m_mpServer, m_mpCode, m_mpHostKey, m_mpYou, m_mpName, m_mpLastCode, m_mpStatus, m_mpRefusal;
+        std::map<std::wstring, std::wstring> m_mpHostKeys;   // room code -> host key, for rooms this player made
+        std::future<CreatedRoom> m_mpCreating;
+        bool m_mpJoined = false, m_mpHelloSent = false, m_mpHost = false, m_mpLocked = false;
+        bool m_mpWorld = false, m_mpAdmin = false, m_mpBuilding = false, m_mpJoiningWorld = false, m_mpNeedNameCode = false, m_mpPicApproved = false, m_mpKeyTyping = false;
+        std::wstring m_mpDeviceKey, m_mpAdminKey, m_mpTransfer, m_mpNameCode, m_mpRefusalCode;
+        int m_mpTypeKind = 0;                         // typing: 0 room code, 1 name code, 2 a friend's Muse name
+        std::vector<std::pair<std::wstring, std::string>> m_mpPendingPics;   // owner: pictures waiting (name, base64)
+        std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap1>> m_mpPicBitmaps;
+        int  m_mpRetries = 0;
+        float m_mpRejoinTimer = 0.0f;
+        std::wstring m_mpRejoinCode, m_mpRejoinKey;
+        std::map<std::wstring, RemotePlayer> m_mpPlayers;
+        std::vector<std::wstring> m_mpPhrases;
+        float m_mpPingTimer = 0.0f, m_mpHeartbeat = 25.0f, m_mpPoseTimer = 0.0f, m_mpCityTimer = 0.0f;
+        int   m_mpPings = 0;
+        DirectX::XMFLOAT3 m_mpSentPos{ 0.0f, -100.0f, 0.0f };
+        float m_mpSentYaw = 0.0f;
+        std::string m_mpSentAnim;
+        std::map<int, MpPiece> m_mpPieces;            // the room's street as the server has it
+        std::map<int, uint32_t> m_mpPieceToObj;       // server piece -> object id here
+        std::map<uint32_t, int> m_mpObjToPiece;
+        std::map<uint32_t, double> m_mpPending;       // placed here, not confirmed yet (object id -> when sent)
+        std::map<int, double> m_mpAwait;              // moved or deleted here, waiting for the room
+        std::vector<SceneObject> m_mpStash;           // your own street while you're in a room
+        MpTheatreState m_mpTheatre;
+        Theater m_plazaTheater;
+        bool m_plazaCreated = false;
+        std::wstring m_plazaLoaded;
+        float m_plazaCheck = 0.0f;
+        double m_plazaDrift = 0.0;
+        int m_mpAsked = -1;                           // a theatre request waiting for the controller
+        std::vector<std::wstring> m_mpFiles;          // videos in the Videos folder (same-file mode)
+        bool m_mpPanel = false, m_mpTyping = false;
+        int  m_mpPage = 0, m_mpSel = 0, m_mpCodeCursor = 0;
+        std::wstring m_mpCodeTyped, m_mpTarget;
+        std::wstring m_mpMyBubble, m_mpHi5From;
+        float m_mpMyBubbleTime = 0.0f, m_mpMyEmoteTime = 0.0f, m_mpHi5Time = 0.0f;
+        int   m_mpMyEmote = -1, m_mpHi5Count = 0;
+        // --mp-selftest
+        bool m_mpSelfTest = false;
+        std::wstring m_mpTestRole, m_mpTestRoom, m_mpTestKey, m_mpTestFail;
+        std::vector<std::wstring> m_mpTestErrors;
+        float m_mpTestTimer = 0.0f, m_mpTestTime = 0.0f, m_mpTestMark = 0.0f;
+        double m_mpTestStartMs = 0.0;     // the self-test runs on the wall clock (a slow test PC runs few frames)
+        int m_mpTestPicsShown = 0;
+        int m_mpTestStep = 0, m_mpTestMyPieces = 0, m_mpTestTheirPieces = 0, m_mpTestReverted = 0, m_mpTestDeleted = -1;
         // 1.41 quests.
         QuestProgress m_quest;
         std::wstring  m_questPlayer;               // whose progress m_quest holds
@@ -802,6 +1072,29 @@ namespace XiWorld
         Theater m_theater;                // the theatre (TheatreWorld.cpp)
         float m_theaterYaw = 0.0f, m_theaterPitch = 0.06f;
         winrt::com_ptr<ID3D11Buffer> m_screenVB, m_screenIB;   // the theatre's screen
+#ifdef XI_DESKTOP
+        // 1.43: the browser on the theatre wall.
+        WallBrowser m_wallWeb;
+        bool  m_wallWebOn = false;        // the wall shows the browser (View or Tab switches back to the video)
+        bool  m_wallBarFocus = false;     // typing into the bar's search / address box
+        std::wstring m_wallBarText;
+        float m_wallBarShow = 0.0f;       // the bar shows while the pointer or a button was used in the last seconds
+        float m_wallMouseX = -1.0f, m_wallMouseY = -1.0f;
+        D2D1_RECT_F m_wallBarRects[6]{};   // back, forward, reload, the box, play / pause, back to the video
+        bool  m_wallBarDrawn = false;
+        winrt::com_ptr<ID3D11Texture2D> m_wallTex;
+        winrt::com_ptr<ID3D11ShaderResourceView> m_wallSrv;
+        uint32_t m_wallTexW = 0, m_wallTexH = 0, m_wallSerial = 0;
+        int   m_wallTest = -1;            // --wall-web-test: 0 waiting for the page's picture, 1 search sent, 2 keyboard search sent
+        // 1.43: a keyboard on the screen for typing a search with a controller (X opens it)
+        bool  m_wallPad = false;
+        int   m_wallPadRow = 1, m_wallPadCol = 0;
+        float m_wallPadRepeat = 0.0f;
+        void  WallPadMove(int dRow, int dCol);
+        void  WallPadPress();
+        bool  WallPadType(wchar_t c);   // the test: picks the key for c and presses it
+        float m_wallTestTime = 0.0f;
+#endif
         XrHeadset m_xr;                   // 1.31: OpenXR headset on a PC
         bool  m_xrPass = false;           // drawing an eye for the headset now
         // 1.37: VR hand controllers (VrHands.cpp).

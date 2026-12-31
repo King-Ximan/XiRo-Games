@@ -561,7 +561,7 @@ namespace XiWorld
             if (!m_courierCarrying) DrawQuestPieces(m_questPackage, at(Spots[SpotPackage].pos), 0.3f * pulse, false);
             else if (m_thirdPerson)
                 DrawQuestPieces(m_questPackage, XMMatrixScaling(0.7f, 0.7f, 0.7f) *
-                    at(XMFLOAT3(m_playerPos.x, m_playerPos.y + (JaguarBody() ? 1.5f : 2.05f), m_playerPos.z), -m_bodyYaw), 0.2f, false);
+                    at(XMFLOAT3(m_playerPos.x, m_playerPos.y + (AnimalBody() ? 1.25f : 2.05f), m_playerPos.z), -m_bodyYaw), 0.2f, false);
 
             // The guardian and its target zones; the beam while the trial runs.
             DrawQuestPieces(m_questGuardian, at(GuardianCentre, m_guardian.active ? m_guardian.sweepAngle : 0.0f), m_guardian.active ? 0.2f * pulse : 0.0f, false);
@@ -715,6 +715,7 @@ namespace XiWorld
             if (m_quest.treasureDone) { QuestToast(L"Treasure Trail complete"); Say(L"Already dug up. Nice find."); break; }
             m_quest.treasureDone = true;
             m_chestRise = 0.0f;
+            QuestBurst(Spots[SpotTreasure].pos, Gold, 50, 4.0f);   // 1.43
             m_audio.Play(Sound::Chop);
             m_audio.Play(Sound::Ding);
             QuestToast(L"Treasure found! Treasure Trail complete", 3.5f);
@@ -754,6 +755,7 @@ namespace XiWorld
         if (delivered)
         {
             ++m_quest.courierWins;
+            QuestBurst(XMFLOAT3(m_playerPos.x, 1.2f, m_playerPos.z), Gold, 40, 4.0f);   // 1.43
             bool best = m_quest.courierBest <= 0.0f || m_courierTime < m_quest.courierBest;
             if (best) m_quest.courierBest = m_courierTime;
             m_audio.Play(Sound::Ding);
@@ -830,6 +832,7 @@ namespace XiWorld
     {
         ++m_guardian.strikes;
         m_audio.Play(Sound::Hit);
+        QuestBurst(GuardianZonePos(m_guardian.zone), Gold, 18, 3.0f);   // 1.43
         int next = m_guardian.zone;
         while (next == m_guardian.zone) next = static_cast<int>(Random01() * 4.0f) & 3;
         m_guardian.zone = next;
@@ -1057,6 +1060,7 @@ namespace XiWorld
                 f.lastFish = k.name;
                 f.lastWeight = k.minKg + (k.maxKg - k.minKg) * Random01();
                 ++m_quest.fishCaught;
+                QuestBurst(XMFLOAT3(m_playerPos.x, 0.3f, m_playerPos.z), XMFLOAT3(0.6f, 0.85f, 1.0f), 24, 2.5f);   // 1.43: the splash
                 m_quest.fishBiggest = std::max(m_quest.fishBiggest, f.lastWeight);
                 bool done = !m_quest.fishDone && m_quest.fishCaught >= FishGoal;
                 if (m_quest.fishCaught >= FishGoal) m_quest.fishDone = true;
@@ -1151,6 +1155,7 @@ namespace XiWorld
             float dx = body.x - EmblemSpots[i].x, dy = body.y - EmblemSpots[i].y, dz = body.z - EmblemSpots[i].z;
             if (dx * dx + dy * dy + dz * dz > 1.7f * 1.7f) continue;
             m_quest.emblem[i] = true;
+            QuestBurst(EmblemSpots[i], Gold, 30, 3.0f);   // 1.43
             int found = 0;
             for (bool e : m_quest.emblem) found += e ? 1 : 0;
             m_quest.tracked = QuestEmblems;
@@ -1227,6 +1232,14 @@ namespace XiWorld
             if (m_questRestartAsk == m_questSel) { RestartQuest(m_questSel); m_questRestartAsk = -1; }
             else m_questRestartAsk = m_questSel;
         }
+        if (pressed(GamepadButtons::Y)) { CycleGraphicsSetting(); return; }   // 1.43: Auto, High, Low, Classic
+        if (pressed(GamepadButtons::A) && m_questSel == m_quest.tracked && m_place != 0)
+        {
+            // 1.43: A on the quest you're in leaves its place (the progress is kept).
+            CloseQuestPanel();
+            LeaveQuestPlace();
+            return;
+        }
         if (pressed(GamepadButtons::A))
         {
             m_quest.tracked = m_questSel;
@@ -1265,7 +1278,7 @@ namespace XiWorld
 
     // ------------------------------------------------------------------ on screen
 
-    void Renderer::DrawNameTag(std::wstring const& name, XMFLOAT3 head, int badges)
+    void Renderer::DrawNameTag(std::wstring const& name, XMFLOAT3 head, int badges, bool always)
     {
         float w = static_cast<float>(m_width), h = static_cast<float>(m_height);
         XMMATRIX vp = XMLoadFloat4x4(&m_promptViewProj);
@@ -1276,7 +1289,7 @@ namespace XiWorld
         if (std::fabs(nx) > 1.0f || std::fabs(ny) > 1.0f) return;
         float sx = (nx * 0.5f + 0.5f) * w, sy = (0.5f - ny * 0.5f) * h;
 #ifdef XI_DESKTOP
-        if (!AimedAtScreenPoint(sx, sy)) return;   // 1.41.3: a name shows only while the player aims at them
+        if (!always && !AimedAtScreenPoint(sx, sy)) return;   // 1.41.3: a name shows only while the player aims at them
 #endif
         std::wstring text = BadgeText(badges, 2);
         size_t longest = name.size(), lines = text.empty() ? 0 : 1, run = 0;
@@ -1298,7 +1311,7 @@ namespace XiWorld
     {
         if (!m_thirdPerson) return;
         if (!MyBadges()) return;
-        float above = (JaguarBody() ? 1.6f : PictureBody() ? 2.45f : 2.15f) + (m_courierCarrying ? 0.6f : 0.0f);
+        float above = (AnimalBody() ? 1.5f : PictureBody() ? 2.45f : 2.15f) + (m_courierCarrying ? 0.6f : 0.0f);
         DrawNameTag(PlayerTitleName(), XMFLOAT3(m_playerPos.x, m_playerPos.y + above, m_playerPos.z), MyBadges());
     }
 
@@ -1528,8 +1541,11 @@ namespace XiWorld
                     D2D1::RectF(x + 30, ry + 32, x + pw - 30, ry + rowH), m_lockBrush.get());
             }
         }
-        const wchar_t* help = m_keysOnly ? L"\u2191\u2193 choose   Space: track (starts the quiz)   E twice: start over   Q or J: close"
-                                         : L"D-pad: choose   A: track (starts the quiz)   X twice: start over   B: close";
+        // 1.43: A on the quest you're in leaves its place; Y (F on a keyboard) changes the graphics.
+        std::wstring helpText = m_keysOnly ? L"\u2191\u2193 choose   Space: track or leave   E twice: start over   F: graphics "
+                                           : L"D-pad: choose   A: track or leave   X twice: start over   Y: graphics ";
+        helpText += L"(" + GraphicsSettingText() + L")   " + (m_keysOnly ? L"Q or J: close" : L"B: close");
+        const wchar_t* help = helpText.c_str();
         if (clean)
         {
             // The keys show beside the selected quest only (hover), not as a footer.
