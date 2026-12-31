@@ -1,8 +1,8 @@
-// XiRo: Lantern Over Victoria - 1.9: XiRo's hands, fingers and feet bend (the same rig as XiWorld 1.42).
+// XiRo: Lantern Over Victoria - 1.9: the Guardian of Light XiRo, with hands, fingers and feet that bend.
 //
-// Assets\xiro.bin now carries a SKIN chunk after the texture (tools\rig_xiro.py): the joints measured on
-// the model (elbows, knees, wrists, a thumb and four fingers of three segments on each hand, ankles and
-// toes) and two bones and a weight for every arm and leg vertex. XiRo is drawn with one skinned shader:
+// Assets\xiro.bin (packaged from Assets\xiro-guardian.bin) carries a SKIN chunk after the texture, made from
+// the rigged Shared\Models\XiRo.glb by tools\glb_to_xiro_bin.py --skin: elbows, knees, wrists, a thumb and
+// four fingers on each hand, ankles and toes, and two bones and a weight for every arm and leg vertex. XiRo is drawn with one skinned shader:
 // his right hand closes on the tanto, the left opens to fire the Shadowline or scan, both grip the bike's
 // bars, the hands lie flat in flight, and his feet stay flat and roll from heel to toe as he runs.
 // Without the chunk he is drawn as before (parts bending at the knees, elbows and waist).
