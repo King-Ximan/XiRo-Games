@@ -14,6 +14,6 @@ jobs:
         with:
           node-version: 22
       - name: Health
-        run: curl -fsS https://xiworld-rooms.jdhbt.com/health
+        run: curl -fsS https://xiworld-rooms.nikolasolutionsllc.workers.dev/health
       - name: Two players in a private room
-        run: node server/xiworld-rooms/test/e2e.mjs https://xiworld-rooms.jdhbt.com
+        run: node server/xiworld-rooms/test/e2e.mjs https://xiworld-rooms.nikolasolutionsllc.workers.dev
