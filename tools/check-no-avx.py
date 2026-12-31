@@ -72,6 +72,19 @@ def main():
     counts = {}
     for n in names:
         counts[n] = counts.get(n, 0) + 1
+    # MSVC keeps switch jump tables inside the code. Their bytes can decode as a VEX instruction next to
+    # "<unknown>" lines; such hits are data, not instructions the CPU runs, so they are left out.
+    def data(a):
+        i = where[a]
+        return any("<unknown>" in l for l in lines[max(0, i - 3): i + 4])
+    skipped = [a for a, n in zip(addrs, names) if OURS.match(n) and data(a)]
+    if skipped:
+        print(f"check-no-avx: {len(skipped)} hit(s) in game code sit in a jump table (data), left out")
+    keep = [(a, n) for a, n in zip(addrs, names) if a not in skipped]
+    addrs, names = [a for a, _ in keep], [n for _, n in keep]
+    counts = {}
+    for n in names:
+        counts[n] = counts.get(n, 0) + 1
     bad = {n: c for n, c in counts.items() if OURS.match(n)}
     for n, c in sorted(counts.items(), key=lambda kv: -kv[1]):
         print(f"  {'GAME CODE ' if n in bad else 'runtime   '}{c:5d}  {n[:160]}")
