@@ -1,0 +1,19 @@
+# One-off check that the live XiWorld room server lets two players join (Dec 31, 2026).
+# Runs only on pushes to the live-room-check branch.
+name: live-room-check
+on:
+  push:
+    branches: [live-room-check]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Health
+        run: curl -fsS https://xiworld-rooms.jdhbt.com/health
+      - name: Two players in a private room
+        run: node server/xiworld-rooms/test/e2e.mjs https://xiworld-rooms.jdhbt.com
