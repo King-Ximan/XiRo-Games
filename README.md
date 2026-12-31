@@ -16,7 +16,8 @@ XiWorld is the hub: hold Tab (View on a controller) for its Gamebar, which opens
 XiWorld 1.43 adds richer quest places with animals that move on real bending legs, a web browser on the theatre's
 extra-large wall (with a small search and control bar, and a keyboard on the screen for controllers), and
 multiplayer: the shared main world, private rooms, the shared theatre and player voice. Its room server is
-`server/xiworld-rooms` (a Cloudflare Worker), see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+`server/xiworld-rooms` (a Cloudflare Worker, online since Dec 31, 2026), see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+XiWorld 1.43.1 points the game at the room server's workers.dev address, which every PC can reach.
 `Shared/` holds the crash log and VR controller code the games share. Each game's README says how
 to install it on a PC (`tools/Install-<Game>-on-PC.cmd`) or an Xbox, and how to play.
 
