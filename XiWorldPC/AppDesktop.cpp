@@ -11,6 +11,8 @@
 //
 // Start options (for testing): --windowed  start in a window;  --quit-after <seconds>  close by itself;
 //   --quest-selftest  plays the seven quests by itself and writes PASS or FAIL to the log (1.41).
+//   --rig-selftest    checks XiRo's finger, wrist and ankle joints and every jaguar joint, writes PASS or FAIL to
+//                     the log, and shows XiRo in four poses beside the walking jaguar.
 //   --mp-selftest host|guest --mp-server http://127.0.0.1:8787 --mp-room TESTXY [--mp-host-key KEY] [--mp-admin-key KEY]
 //                     joins a room on a local room server and checks the other copy (1.42). Set XIWORLD_DATA to give
 //                     each copy its own folder.
@@ -184,6 +186,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     g_ready = true;
     XiCrash::Event("Startup finished (%ls).", g_renderer->GpuKind());
     if (HasArg(argc, argv, L"--quest-selftest")) g_renderer->StartQuestSelfTest();
+    if (HasArg(argc, argv, L"--rig-selftest")) g_renderer->StartRigSelfTest();       // XiRo's hand and foot joints and the jaguar's
     if (HasArg(argc, argv, L"--places-gallery")) g_renderer->StartPlacesGallery();
     if (HasArg(argc, argv, L"--wall-web-test")) g_renderer->StartWallWebTest();   // 1.43: the browser on the theatre wall (build check)   // 1.43: a picture of every quest place and the animals (build check)
     // 1.42: two copies join a room on a local room server and check each other (build check).

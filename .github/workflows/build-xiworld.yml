@@ -193,6 +193,20 @@ jobs:
           # 2: a player whose profile is Destiny with her jaguar (the header shows her name and picture).
           "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
           Run 'profile-destiny'
+          # The rig self-test checks XiRo's finger, wrist and ankle joints and every joint of Destiny's jaguar,
+          # logs PASS or FAIL, and shows XiRo in four poses (open hands, fists, grip with toes up, mid-stride)
+          # beside the walking jaguar for the screenshot.
+          "# test`nname=Destiny`navatar=jaguar`n" | Set-Content -Encoding utf8 "$env:LOCALAPPDATA\XiWorld\profile.txt"
+          $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','30','--rig-selftest' -PassThru
+          Start-Sleep -Seconds 9
+          Shot 'rig-selftest'
+          Start-Sleep -Seconds 8
+          Shot 'rig-selftest-hands'
+          if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force }
+          Copy-Item "$env:LOCALAPPDATA\XiWorld\Logs\this-run.txt" "smoke\rig-selftest-log.txt" -ErrorAction SilentlyContinue
+          $q = Select-String -Path "smoke\rig-selftest-log.txt" -Pattern 'Rig self-test|XiRo:' -ErrorAction SilentlyContinue
+          $q | ForEach-Object { "rig-selftest: " + $_.Line } | Tee-Object smoke\result.txt -Append
+          if (-not ($q | Where-Object { $_.Line -match 'Rig self-test: PASS' })) { Write-Error "rig-selftest did not pass"; exit 1 }
           # 1.41.3: the controls card opens and draws (with a profile set, so the profile screen isn't in front) (screenshot controls-card.png).
           $p = Start-Process -FilePath $exe -ArgumentList '--windowed','--quit-after','20','--open-controls' -PassThru
           Start-Sleep -Seconds 12

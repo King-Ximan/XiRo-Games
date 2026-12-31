@@ -25,8 +25,6 @@ namespace
     constexpr float JumpSpeed = 6.2f, SuperJump = 16.0f;   // a super jump reaches about seven metres
     constexpr float WorldLimit = 60.0f;
     const XMFLOAT3 BikeHome(4.5f, 0.0f, 4.0f);
-    enum Bone { BonePelvis = 0, BoneTorso, BoneUpperArmL, BoneForearmL, BoneUpperArmR, BoneForearmR,
-                BoneThighL, BoneShinL, BoneThighR, BoneShinR, BoneCount };   // same order as RobotPose.cpp
 
     float WrapAngle(float a)
     {
@@ -325,7 +323,7 @@ namespace XiWorld
     void Renderer::DrawThrusters()
     {
         if (!m_flying || !m_robotLoaded) return;
-        XMMATRIX bones[BoneCount];
+        XMMATRIX bones[RobotBoneCount];
         RobotBones(bones);
         XMMATRIX root = RobotRoot();
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
@@ -338,7 +336,7 @@ namespace XiWorld
         {
             XMFLOAT3 knee = m_joints.knee[i];
             XMFLOAT3 foot(knee.x, knee.y - m_joints.shin, knee.z);
-            XMMATRIX shin = bones[i == 0 ? BoneShinL : BoneShinR] * root;
+            XMMATRIX shin = bones[i == 0 ? BoneFootL : BoneFootR] * root;   // 1.42: from the sole, which turns at the ankle
             float flick = 0.85f + 0.15f * std::sin(m_time * 47.0f + i * 2.0f) + 0.08f * std::sin(m_time * 91.0f);
             float len = (0.35f + 0.35f * power) * flick;
             m_drawAlpha = 0.55f;

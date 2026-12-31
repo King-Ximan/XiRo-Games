@@ -629,8 +629,11 @@ namespace XiWorld
         if (FAILED(m_device->CreateShaderResourceView(tex.get(), nullptr, m_robotTexture.put()))) return;
         m_context->GenerateMips(m_robotTexture.get());
 
+        // 1.42: the hand, finger and foot joints measured on the model (tools\rig_xiro.py), after the texture.
+        const uint8_t* rigWeights = ReadRobotRig(file.data() + r.pos, file.data() + file.size(), vertexCount);
+
         // Skin weights so the knees, elbows and waist bend smoothly. Without them XiRo still draws, in rigid parts.
-        try { BuildRobotSkin(verts, vertexCount, reinterpret_cast<const uint32_t*>(idx)); }
+        try { BuildRobotSkin(verts, vertexCount, reinterpret_cast<const uint32_t*>(idx), rigWeights); }
         catch (...) { m_robotSkinVB = nullptr; m_robotSkinPosVB = nullptr; m_robotSkinIB = nullptr; }
 
         m_robotLoaded = true;
@@ -1303,6 +1306,7 @@ namespace XiWorld
             o.held = false;
             o.velocity = XMFLOAT3(0, 0, 0);
             m_held = -1;
+            m_grabAnim = 0.0f;   // 1.42: the hands open to let it go
             m_actionLabel = L"Dropped";
             m_actionLabelTime = 1.0f;
             return;
@@ -1319,6 +1323,7 @@ namespace XiWorld
             m_objects[f].held = true;
             m_actionLabel = L"Took a fruit from the store";
             m_actionLabelTime = 1.2f;
+            m_grabAnim = 0.0f;
             m_audio.Play(Sound::Pickup);
             return;
         }
@@ -1337,6 +1342,7 @@ namespace XiWorld
         o.tipVel = 0.0f;
         m_actionLabel = L"Picked up";
         m_actionLabelTime = 1.0f;
+        m_grabAnim = 0.0f;   // 1.42: the hands open as they reach, then close on it
         m_audio.Play(Sound::Pickup);
     }
 
@@ -1684,6 +1690,7 @@ namespace XiWorld
                     m_held = m_fetchTarget;
                     m_objects[m_held].held = true;
                     m_objects[m_held].velocity = XMFLOAT3(0, 0, 0);
+                    m_grabAnim = 0.0f;
                     m_audio.Play(Sound::Pickup);
                     m_actionLabel = L"Fetched";
                     m_actionLabelTime = 1.0f;
@@ -1933,6 +1940,7 @@ namespace XiWorld
     void Renderer::UpdateCamera()
     {
         if (m_theater.IsOpen()) { TheaterCamera(); return; }
+        if (m_rigShowcase) { RigShowcaseCamera(); return; }   // --rig-selftest
         float sinY = std::sin(m_yaw), cosY = std::cos(m_yaw);
         float viewPitch = m_thirdPerson ? m_pitch : std::max(-1.45f, m_pitch - FirstPersonDip());   // first person: a kick tips the view down
         float cosP = std::cos(viewPitch), sinP = std::sin(viewPitch);
@@ -2155,6 +2163,7 @@ namespace XiWorld
         UpdateKeyboard();
         UpdateTheater(dt);
         UpdatePose(dt);
+        if (JaguarBody()) UpdateJaguarPose(dt);
         UpdateObjects(dt);
         UpdateStars(dt);
         UpdateQuests(dt);   // 1.41
@@ -2478,24 +2487,14 @@ namespace XiWorld
 
     void Renderer::DrawRobot()
     {
+        // 1.42: --rig-selftest shows XiRo's hands and feet in four poses beside the walking jaguar.
+        if (m_rigShowcase) { DrawRigShowcase(); return; }
         // 1.43: the jaguar and XiRo Perro walk on four real bending legs.
         if (AnimalBody()) { DrawAnimalAvatar(); return; }
         // 1.39: a player whose avatar is the jaguar walks Xi World as the jaguar.
         if (JaguarBody())
         {
-            if (m_jaguarBody.empty()) m_jaguarBody = JaguarPieces(false);
-            ID3D11ShaderResourceView* white = m_whiteTexture.get();
-            float step = std::fabs(std::sin(m_time * 9.0f)) * 0.03f * std::min(1.0f, m_moveAmount);
-            XMMATRIX base = XMMatrixTranslation(0.0f, step, 0.0f) * RobotBase();
-            for (auto const& p : m_jaguarBody)
-            {
-                ID3D11Buffer* vb = m_cubeVB.get();
-                ID3D11Buffer* ib = m_cubeIB.get();
-                UINT count = m_cubeIndexCount;
-                if (p.mesh == MeshKind::Sphere)   { vb = m_sphereVB.get(); ib = m_sphereIB.get(); count = m_sphereIndexCount; }
-                if (p.mesh == MeshKind::Cylinder) { vb = m_cylVB.get();    ib = m_cylIB.get();    count = m_cylIndexCount; }
-                DrawMesh(vb, ib, DXGI_FORMAT_R16_UINT, 0, count, PieceMatrix(p) * base, p.color, p.emissive, ModeSolid, white);
-            }
+            DrawJaguarBody(m_playerPos, m_bodyYaw, m_jagPose);
             return;
         }
         // 1.41: a player whose avatar is their own picture walks as themselves, never as XiRo.
@@ -2556,7 +2555,7 @@ namespace XiWorld
                 XMMatrixTranslation(0.0f, 0.12f, 0.0f) *                 // grip centre to the origin
                 XMMatrixRotationX(XMConvertToRadians(110.0f)) *          // blade forward, tipped down
                 XMMatrixTranslation(hand.x, hand.y + 0.07f, hand.z + 0.02f);
-            XMMATRIX world = swordLocal * (m_robotSkinVB ? RightForearmWorld() : PartMatrix(PartRightArm));
+            XMMATRIX world = m_robotSkinVB ? SwordWorld() : swordLocal * PartMatrix(PartRightArm);
             ID3D11ShaderResourceView* white = m_whiteTexture.get();
             float swing = m_action[ActRightArm] >= 0.0f ? std::sin(XM_PI * m_action[ActRightArm]) : 0.0f;
             DrawMesh(m_swordVB.get(), m_swordIB.get(), DXGI_FORMAT_R32_UINT,

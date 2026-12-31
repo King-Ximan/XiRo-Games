@@ -28,6 +28,16 @@ namespace XiWorld
 
     // Robot body parts, in the order stored in Assets/xiro.bin.
     enum RobotPart { PartBody = 0, PartLeftArm, PartRightArm, PartLeftLeg, PartRightLeg, PartCount };
+    // XiRo's skeleton (RobotPose.cpp, the same order as tools/rig_xiro.py and SkinnedVertexShader.hlsl).
+    // 1.42 adds the hands, feet, toes and three segments on each finger and thumb.
+    enum RobotBone
+    {
+        BonePelvis = 0, BoneTorso, BoneUpperArmL, BoneForearmL, BoneUpperArmR, BoneForearmR,
+        BoneThighL, BoneShinL, BoneThighR, BoneShinR,
+        BoneHandL, BoneHandR, BoneFootL, BoneFootR, BoneToesL, BoneToesR,
+        BoneFingers,                                   // + side * 15 + finger * 3 + segment (finger 0 is the thumb)
+        RobotBoneCount = BoneFingers + 30
+    };
 
     // Timed moves started by a button.
     enum Action { ActLeftArm = 0, ActRightArm, ActLeftKick, ActRightKick, ActCount };
@@ -136,6 +146,18 @@ namespace XiWorld
         float twist = 0.0f, pitch = 0.0f, drop = 0.0f;   // waist turn and lean, hips lowered by bent legs
         float shoulder[2]{}, armOut[2]{}, elbow[2]{};    // [0] left, [1] right
         float hip[2]{}, legOut[2]{}, knee[2]{};
+        // 1.42: hands and feet. curl 1 = fist, 0 = as modelled, -1 = straight fingers; the thumb on its own.
+        // wrist > 0 bends the hand toward the palm; ankle > 0 points the toes down; toe < 0 bends them up.
+        float curl[2]{}, thumb[2]{}, wrist[2]{}, ankle[2]{}, toe[2]{};
+    };
+    // 1.42: Destiny's jaguar's skeleton (Rig.cpp). Legs: 0 front left, 1 front right, 2 back left, 3 back right.
+    constexpr int JaguarBoneCount = 23;
+    struct JaguarPose
+    {
+        float drop = 0.0f, hipsPitch = 0.0f, spinePitch = 0.0f, spineYaw = 0.0f;
+        float neckPitch = 0.0f, neckYaw = 0.0f, headPitch = 0.0f, headYaw = 0.0f, jaw = 0.0f, breathe = 0.0f;
+        float upper[4]{}, lower[4]{}, paw[4]{}, out[4]{}, flick[4]{};   // shoulder/hip, elbow/knee, wrist/ankle; swipe out; claws
+        float tailYaw[4]{}, tailPitch[4]{}, ear[2]{};
     };
     struct RobotJoints
     {
@@ -359,7 +381,20 @@ namespace XiWorld
         DirectX::XMMATRIX PartMatrix(int part) const;
         // Skinned XiRo with bending knees, elbows and waist (RobotPose.cpp).
         void ComputeJoints();
-        void BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices);
+        void BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, const uint32_t* indices, const uint8_t* rigWeights);
+        const uint8_t* ReadRobotRig(const uint8_t* at, const uint8_t* end, uint32_t vertexCount);   // 1.42: the SKIN chunk
+        DirectX::XMMATRIX SwordWorld() const;         // the sword's grip in XiRo's right fist
+        // 1.42: Destiny's jaguar with all its joints, and the rig self-test (Rig.cpp).
+        void BuildJaguarRig();
+        void UpdateJaguarPose(float dt);
+        void JaguarBones(JaguarPose const& pose, DirectX::XMMATRIX* out) const;
+        void DrawJaguarBody(DirectX::XMFLOAT3 at, float yaw, JaguarPose const& pose);
+    public:
+        void StartRigSelfTest();               // --rig-selftest on XiWorld.exe: checks every new joint, shows the poses
+    private:
+        void RigSelfTestCheck();
+        void DrawRigShowcase();
+        void RigShowcaseCamera();
         void UpdatePose(float dt);
         void RobotBones(DirectX::XMMATRIX* out) const;
         DirectX::XMMATRIX RobotRoot() const;
@@ -804,6 +839,21 @@ namespace XiWorld
         winrt::com_ptr<ID3D11Buffer>             m_boneCB;
         RobotPose         m_pose;
         RobotJoints       m_joints;
+        // 1.42: XiRo's measured hand, finger and foot joints (from the SKIN chunk in Assets\xiro.bin).
+        bool              m_rigLoaded = false;
+        DirectX::XMFLOAT3 m_rigPivot[RobotBoneCount]{};
+        DirectX::XMFLOAT3 m_rigAxis[RobotBoneCount]{};
+        float             m_rigFist[RobotBoneCount]{};      // a finger joint's angle in a closed fist
+        float             m_rigOpen[RobotBoneCount]{};      // and with the finger straight
+        DirectX::XMFLOAT3 m_rigGrip[2]{};                   // inside each closed fist
+        float             m_grabAnim = -1.0f;               // picking up or putting down: the hands open, then close
+        std::vector<Piece>   m_jagPieces;                    // the jaguar's coat, face and legs
+        std::vector<uint8_t> m_jagBone;                      // the joint each piece moves with
+        DirectX::XMFLOAT3    m_jagPivot[JaguarBoneCount]{};
+        JaguarPose           m_jagPose;
+        bool                 m_rigShowcase = false;          // --rig-selftest
+        float                m_rigShownAt = -1.0f;
+        bool                 m_rigCloseUp = false;
         winrt::com_ptr<ID3D11Buffer>             m_swordVB;
         winrt::com_ptr<ID3D11Buffer>             m_swordIB;
         MeshPart          m_swordParts[2];      // blade, hilt
