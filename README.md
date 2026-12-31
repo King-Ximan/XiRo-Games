@@ -1,5 +1,7 @@
 # XiRo Games
 
+![XiWorld, Adventure Awaits: XiRo, Guardian of Light, with his lantern beside the jaguar cub](docs/art/xiro-games-cover.webp)
+
 The XiRo VR games, made by Xi. C++ / DirectX 11 UWP apps for Windows 10 / 11 PCs (keyboard and
 mouse, an Xbox controller or a PC VR headset through OpenXR) and Xbox in Developer Mode.
 
