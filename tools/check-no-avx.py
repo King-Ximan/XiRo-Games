@@ -53,10 +53,13 @@ def main():
         return 2
     line_re = re.compile(r"^\s*([0-9a-f]+):\s+(v[a-z0-9]+)\b")
     addrs, total = [], 0
-    for line in dis.stdout.splitlines():
+    lines = dis.stdout.splitlines()
+    where = {}
+    for i, line in enumerate(lines):
         m = line_re.match(line)
         if m and m.group(2) not in NOT_AVX:
             addrs.append("0x" + m.group(1))
+            where["0x" + m.group(1)] = i
         if line_re.match(line) or re.match(r"^\s*[0-9a-f]+:\s", line):
             total += 1
     print(f"check-no-avx: {total} instructions, {len(addrs)} look like AVX")
@@ -72,6 +75,14 @@ def main():
     bad = {n: c for n, c in counts.items() if OURS.match(n)}
     for n, c in sorted(counts.items(), key=lambda kv: -kv[1]):
         print(f"  {'GAME CODE ' if n in bad else 'runtime   '}{c:5d}  {n[:160]}")
+    # For game code, show each instruction with the lines around it, so a real AVX instruction can be told
+    # from bytes that only decode as one (a jump table or other data inside the code).
+    for a, n in zip(addrs, names):
+        if n in bad:
+            i = where[a]
+            print(f"  -- {n[:80]} at {a}:")
+            for l in lines[max(0, i - 4): i + 5]:
+                print("     " + l.strip()[:120])
     if bad:
         print(f"check-no-avx: FAIL - AVX in {len(bad)} game / C++ library function(s); this exe would close on PCs with no AVX")
         return 1
