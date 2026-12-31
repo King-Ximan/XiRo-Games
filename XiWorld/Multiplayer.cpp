@@ -40,8 +40,11 @@ namespace
 
     bool Has(GamepadButtons state, GamepadButtons button) { return (state & button) == button; }
 
-    // The planned address of the room server (live only once Xi says yes); multiplayer.txt can change it.
-    const wchar_t* DefaultServer = L"https://xiworld-rooms.jdhbt.com";
+    // The room server's address (live since Dec 31, 2026); multiplayer.txt can change it.
+    // 1.43.1: the workers.dev address, because Bot Fight Mode on jdhbt.com turns away clients that aren't browsers.
+    const wchar_t* DefaultServer = L"https://xiworld-rooms.nikolasolutionsllc.workers.dev";
+    // 1.43.0 saved this address into multiplayer.txt on first start; 1.43.1 moves it to DefaultServer.
+    const wchar_t* OldDefaultServer = L"https://xiworld-rooms.jdhbt.com";
 
     // The XiWorld Theatre on the plaza, east side of Xi World (clear of the quests).
     const XMFLOAT3 TheatreCentre(46.0f, 0.0f, -12.0f);
@@ -185,6 +188,7 @@ namespace XiWorld
                 else if (key == L"world_admin_key") m_mpAdminKey = value;
                 else if (key.rfind(L"host.", 0) == 0 && key.size() == 11) m_mpHostKeys[key.substr(5)] = value;
             }
+            if (m_mpServer == OldDefaultServer) { m_mpServer = DefaultServer; SaveMpSettings(); }
             if (m_mpDeviceKey.empty()) { m_mpDeviceKey = KeyMaker::Make(); SaveMpSettings(); }
         }
         catch (...) {}

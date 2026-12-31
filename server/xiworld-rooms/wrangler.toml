@@ -1,4 +1,5 @@
-# XiWorld 1.42 room server. Not deployed: putting it online waits on Xi's yes.
+# XiWorld room server. Live since Dec 31, 2026 at https://xiworld-rooms.nikolasolutionsllc.workers.dev (the game's default)
+# and https://xiworld-rooms.jdhbt.com (Bot Fight Mode on that zone turns away clients that aren't browsers).
 name = "xiworld-rooms"
 main = "src/worker.js"
 compatibility_date = "2026-12-25"
