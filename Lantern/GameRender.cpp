@@ -336,11 +336,50 @@ namespace Lantern
         XMMATRIX lLegUp = limb(PartLeftLeg, base, lHip, 0.0f), rLegUp = limb(PartRightLeg, base, rHip, 0.0f);
         float armOut = 0.06f + 0.08f * sprint + armOutExtra;
         XMMATRIX lArmUp = limb(PartLeftArm, torso, lShoulder, armOut), rArmUp = limb(PartRightArm, torso, rShoulder, -armOut);
-        XMMATRIX lLegLow = joint(lLegUp, KneeY, 0.0f, lKnee), rLegLow = joint(rLegUp, KneeY, 0.0f, rKnee);
-        XMMATRIX lArmLow = joint(lArmUp, ElbowY, 0.0f, lElbow), rArmLow = joint(rArmUp, ElbowY, 0.0f, rElbow);
+        // 1.9: the elbows and knees measured on the model when it carries its rig.
+        XMMATRIX lLegLow = RigLower(BoneShinL, lLegUp, lKnee, KneeY), rLegLow = RigLower(BoneShinR, rLegUp, rKnee, KneeY);
+        XMMATRIX lArmLow = RigLower(BoneForearmL, lArmUp, lElbow, ElbowY), rArmLow = RigLower(BoneForearmR, rArmUp, rElbow, ElbowY);
+        (void)joint;
+
+        // 1.9: hands and feet. The right hand holds the tanto; the left is loose, a fist in a sprint or a kick,
+        // open to fire the Shadowline; both grip the bars on the bike and lie flat in flight. Planted feet
+        // stay flat and roll from heel to toe; in the air and in a kick the toes point.
+        HandFootPose hf{};
+        float lHipF = lHip, rHipF = rHip;
+        for (int i = 0; i < 2; ++i)
+        {
+            hf.curl[i] = 0.15f + 0.1f * amount + 0.4f * sprint;
+            hf.thumb[i] = 0.1f + 0.3f * sprint;
+            hf.wrist[i] = 0.05f;
+            float hip = i == 0 ? lHipF : rHipF, knee = i == 0 ? lKnee : rKnee;
+            float fwd = amount * std::sin(ph + (i == 0 ? 0.0f : XM_PI));
+            float push = std::max(0.0f, -fwd) * (0.4f + 0.25f * sprint);
+            hf.ankle[i] = -0.9f * (hip + knee) - 0.3f * std::max(0.0f, fwd) + push;
+            hf.toe[i] = -1.1f * push;
+            if (air) { hf.ankle[i] = 0.4f; hf.toe[i] = 0.0f; hf.curl[i] = -0.15f; hf.thumb[i] = -0.1f; }
+            if (flying) { hf.ankle[i] = 0.2f; hf.toe[i] = 0.0f; hf.curl[i] = -0.45f; hf.thumb[i] = -0.3f; hf.wrist[i] = -0.15f; }
+            if (riding) { hf.ankle[i] = -0.7f * (hip + knee); hf.toe[i] = 0.0f; hf.curl[i] = 0.85f; hf.thumb[i] = 0.75f; hf.wrist[i] = 0.15f; }
+        }
+        hf.curl[1] = 0.95f; hf.thumb[1] = 0.85f; hf.wrist[1] = -0.35f * slash;            // the tanto
+        if (m_grappling) { hf.curl[0] = -0.7f; hf.thumb[0] = -0.5f; hf.wrist[0] = -0.3f; }  // firing the Shadowline
+        else if (m_kick >= 0.0f) { hf.curl[0] = hf.curl[0] * (1.0f - kick) + 0.9f * kick; hf.thumb[0] = hf.thumb[0] * (1.0f - kick) + 0.8f * kick; }
+        if (m_kick >= 0.0f) { hf.ankle[1] = hf.ankle[1] * (1.0f - kick) + 0.55f * kick; hf.toe[1] *= 1.0f - kick; }
+
+        XMMATRIX bones[RigBoneCount];
+        bones[BonePelvis] = base; bones[BoneTorso] = torso;
+        bones[BoneUpperArmL] = lArmUp; bones[BoneForearmL] = lArmLow; bones[BoneUpperArmR] = rArmUp; bones[BoneForearmR] = rArmLow;
+        bones[BoneThighL] = lLegUp; bones[BoneShinL] = lLegLow; bones[BoneThighR] = rLegUp; bones[BoneShinR] = rLegLow;
+        RigHandsFeet(hf, bones);
 
         float veil = shadowPass ? 0.0f : m_veil;
-        if (m_robotLoaded)
+        if (m_robotLoaded && m_skinVB)
+        {
+            // First person: hips and legs only (the arms follow the camera, the chest and head would sit around the eyes).
+            unsigned parts = firstPerson ? ((1u << PartBody) | (1u << PartLeftLeg) | (1u << PartRightLeg)) : 0x1Fu;
+            DrawSkinned(bones, parts, veil, firstPerson ? 1.2f : 0.0f);
+            if (firstPerson) return;
+        }
+        else if (m_robotLoaded)
         {
             // First person: hips and legs only (the arms follow the camera, the chest and head would sit around the eyes).
             DrawBent(PartBody, base, torso, WaistY, WaistBand, true, veil, firstPerson ? 1.2f : 0.0f);
@@ -360,7 +399,8 @@ namespace Lantern
             XMFLOAT3 hand = m_hands[1];
             XMMATRIX swordLocal = XMMatrixTranslation(0.0f, 0.12f, 0.0f) * XMMatrixRotationX(XMConvertToRadians(110.0f)) *
                                   XMMatrixTranslation(hand.x, hand.y + 0.07f, hand.z + 0.02f);
-            XMMATRIX w = swordLocal * rArmLow;
+            XMMATRIX w = m_rigLoaded ? XMMatrixTranslation(0.0f, 0.12f, 0.0f) * XMMatrixRotationX(XMConvertToRadians(110.0f)) * RigGripRight(bones)
+                                     : swordLocal * rArmLow;   // 1.9: in the right fist
             DrawRaw(m_swordVB.get(), m_swordIB.get(), DXGI_FORMAT_R32_UINT, m_swordParts[0].start, m_swordParts[0].count, w,
                     XMFLOAT3(0.8f, 0.86f, 0.95f), 0.3f + slash * 1.5f, SurfSolid, 1.0f, 140.0f, 1.0f, XMFLOAT4(0, 0, 0, 0), m_whiteTex.get());
             DrawRaw(m_swordVB.get(), m_swordIB.get(), DXGI_FORMAT_R32_UINT, m_swordParts[1].start, m_swordParts[1].count, w,
@@ -483,9 +523,24 @@ namespace Lantern
                              XMMatrixTranslation(shoulder.x + p.x, shoulder.y - p.y, shoulder.z + p.z);
             return local;
         };
-        auto elbow = [&](XMMATRIX upper, float angle)
+        // 1.9: the elbow measured on the model, and the hands drawn with their fingers.
+        bool skinned = m_skinVB && m_rigLoaded;
+        XMMATRIX local[RigBoneCount];
+        for (auto& m : local) m = XMMatrixIdentity();
+        HandFootPose hf{};
+        auto drawArm = [&](int part, XMMATRIX upper, XMMATRIX fore)
         {
-            return XMMatrixTranslation(0.0f, -ElbowY, 0.0f) * XMMatrixRotationX(angle) * XMMatrixTranslation(0.0f, ElbowY, 0.0f) * upper;
+            bool left = part == PartLeftArm;
+            local[left ? BoneUpperArmL : BoneUpperArmR] = upper;
+            local[left ? BoneForearmL : BoneForearmR] = fore;
+            RigHandsFeet(hf, local);
+            if (skinned)
+            {
+                XMMATRIX world[RigBoneCount];
+                for (int i = 0; i < RigBoneCount; ++i) world[i] = local[i] * camWorld;
+                DrawSkinned(world, 1u << part, m_veil);
+            }
+            else DrawBent(part, upper * camWorld, fore * camWorld, ElbowY, ElbowBand, false, m_veil);
         };
 
         // Right arm: holds the tanto; the elbow cocks back and snaps straight through a slash.
@@ -501,12 +556,14 @@ namespace Lantern
         }
         XMFLOAT3 rShoulder(0.24f, -0.25f + bob, 0.32f);
         XMMATRIX rLocal = arm(PartRightArm, rShoulder, rPitch, rSweep);
-        XMMATRIX rFore = elbow(rLocal, rElbow);
-        DrawBent(PartRightArm, rLocal * camWorld, rFore * camWorld, ElbowY, ElbowBand, false, m_veil);
+        XMMATRIX rFore = RigLower(BoneForearmR, rLocal, rElbow, ElbowY);
+        hf.curl[1] = 0.95f; hf.thumb[1] = 0.85f; hf.wrist[1] = -0.35f * swing;   // the tanto
+        drawArm(PartRightArm, rLocal, rFore);
 
         if (m_swordLoaded)
         {
-            XMVECTOR handLocal = XMVector3TransformCoord(XMLoadFloat3(&m_hands[1]), rFore);
+            XMVECTOR handLocal = skinned ? XMVector3TransformCoord(XMLoadFloat3(&m_rigGrip[1]), local[BoneHandR])
+                                         : XMVector3TransformCoord(XMLoadFloat3(&m_hands[1]), rFore);
             XMFLOAT3 h;
             XMStoreFloat3(&h, handLocal);
             float bladeSweep = s >= 0.0f ? rSweep * 0.9f : 0.0f;
@@ -524,8 +581,12 @@ namespace Lantern
         float lElbow = m_grappling ? -0.02f : (m_scan > 0.5f ? -0.9f : -0.55f);
         XMFLOAT3 lShoulder(-0.26f, -0.27f - bob, 0.34f);
         XMMATRIX lLocal = arm(PartLeftArm, lShoulder, lPitch, lSweep);
-        XMMATRIX lFore = elbow(lLocal, lElbow);
-        DrawBent(PartLeftArm, lLocal * camWorld, lFore * camWorld, ElbowY, ElbowBand, false, m_veil);
+        XMMATRIX lFore = RigLower(BoneForearmL, lLocal, lElbow, ElbowY);
+        // The left hand opens to fire the Shadowline, spreads to scan, and is loose otherwise.
+        hf.curl[0] = m_grappling ? -0.7f : (m_scan > 0.5f ? -0.5f : 0.3f);
+        hf.thumb[0] = m_grappling ? -0.5f : (m_scan > 0.5f ? -0.4f : 0.2f);
+        hf.wrist[0] = m_grappling ? -0.3f : 0.0f;
+        drawArm(PartLeftArm, lLocal, lFore);
 
         // Shadowline cable from the left wrist.
         if (m_grappling && m_anchorTarget >= 0)

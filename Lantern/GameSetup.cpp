@@ -896,6 +896,8 @@ namespace Lantern
         const uint8_t* idx = r.Take(static_cast<size_t>(indexCount) * sizeof(uint32_t));
         const uint8_t* pixels = r.Take(static_cast<size_t>(texW) * texH * 4);
         if (!r.ok || !verts || !idx || !pixels || texW == 0 || texH == 0) return;
+        // 1.9: XiRo's hand, finger and foot joints, after the texture (tools\rig_xiro.py).
+        const uint8_t* rig = ReadRig(file.data() + r.pos, file.data() + file.size(), vertexCount);
 
         D3D11_BUFFER_DESC vb{};
         vb.ByteWidth = vertexCount * sizeof(Vertex);
@@ -920,6 +922,10 @@ namespace Lantern
         D3D11_SUBRESOURCE_DATA ibData{ indices.data(), 0, 0 };
         m_robotIB = nullptr;
         if (FAILED(m_device->CreateBuffer(&ib, &ibData, m_robotIB.put()))) return;
+
+        // Skinned so the wrists, fingers and ankles bend too. Without it XiRo bends as before.
+        try { BuildRobotSkin(verts, vertexCount, indices, rig); }
+        catch (...) { m_skinVB = nullptr; m_skinPosVB = nullptr; m_skinIB = nullptr; }
 
         D3D11_TEXTURE2D_DESC td{};
         td.Width = texW;

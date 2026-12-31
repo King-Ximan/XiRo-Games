@@ -32,6 +32,21 @@ namespace Lantern
     };
 
     enum RobotPart { PartBody = 0, PartLeftArm, PartRightArm, PartLeftLeg, PartRightLeg, PartCount };
+    // 1.9: XiRo's skeleton (GameRig.cpp), the same order as tools\rig_xiro.py and XiWorld 1.42.
+    enum RigBone
+    {
+        BonePelvis = 0, BoneTorso, BoneUpperArmL, BoneForearmL, BoneUpperArmR, BoneForearmR,
+        BoneThighL, BoneShinL, BoneThighR, BoneShinR,
+        BoneHandL, BoneHandR, BoneFootL, BoneFootR, BoneToesL, BoneToesR,
+        BoneFingers,                                   // + side * 15 + finger * 3 + segment (finger 0 is the thumb)
+        RigBoneCount = BoneFingers + 30
+    };
+    // Hands and feet, [0] left, [1] right: curl 1 = fist, 0 = as modelled, -1 = straight fingers; wrist > 0 bends
+    // toward the palm; ankle > 0 points the toes down; toe < 0 bends them up.
+    struct HandFootPose
+    {
+        float curl[2]{}, thumb[2]{}, wrist[2]{}, ankle[2]{}, toe[2]{};
+    };
     enum class MeshKind { Cube = 0, Sphere, Cylinder, Cone };
 
     struct Piece
@@ -360,6 +375,13 @@ namespace Lantern
         // One part of XiRo that bends at a joint: 'upper' moves the part, 'lower' the side past the joint.
         void DrawBent(int part, DirectX::FXMMATRIX upper, DirectX::CXMMATRIX lower, float jointY, float band, bool bendAbove, float veil,
                       float clipAboveY = 0.0f);
+        // ---- GameRig.cpp (1.9): XiRo's hands, fingers and feet
+        const uint8_t* ReadRig(const uint8_t* at, const uint8_t* end, uint32_t vertexCount);
+        void BuildRobotSkin(const uint8_t* vertices, uint32_t vertexCount, std::vector<uint32_t> const& indices, const uint8_t* rig);
+        DirectX::XMMATRIX RigLower(int bone, DirectX::FXMMATRIX upper, float angle, float fallbackY) const;
+        void RigHandsFeet(HandFootPose const& p, DirectX::XMMATRIX* bones) const;
+        DirectX::XMMATRIX RigGripRight(DirectX::XMMATRIX const* bones) const;
+        void DrawSkinned(DirectX::XMMATRIX const* bones, unsigned partMask, float veil, float clipAboveY = 0.0f);
         void DrawPiece(Piece const& p, DirectX::FXMMATRIX parent, float extraEmissive = 0.0f);
         void DrawMesh(MeshKind mesh, DirectX::FXMMATRIX world, XMFLOAT3 color, float emissive, int surface,
                       float spec = 0.3f, float shininess = 24.0f, float alpha = 1.0f, XMFLOAT4 extra = XMFLOAT4(0, 0, 0, 0));
@@ -468,6 +490,17 @@ namespace Lantern
         XMFLOAT3 m_hands[2]{};
         bool m_robotLoaded = false;
         bool m_swordLoaded = false;
+        // 1.9: the rig from the SKIN chunk in Assets\xiro.bin, and XiRo's skinned copy.
+        bool m_rigLoaded = false;
+        XMFLOAT3 m_rigPivot[RigBoneCount]{};
+        XMFLOAT3 m_rigAxis[RigBoneCount]{};
+        float m_rigFist[RigBoneCount]{};
+        float m_rigOpen[RigBoneCount]{};
+        XMFLOAT3 m_rigGrip[2]{};
+        winrt::com_ptr<ID3D11Buffer> m_skinVB, m_skinPosVB, m_skinIB, m_boneCB;
+        winrt::com_ptr<ID3D11VertexShader> m_sceneSkinVS;
+        winrt::com_ptr<ID3D11InputLayout> m_skinLayout;
+        Range m_skinRange[PartCount];
 
         // GPU timing for dynamic resolution
         struct Timer { winrt::com_ptr<ID3D11Query> disjoint, begin, end; bool pending = false; };
