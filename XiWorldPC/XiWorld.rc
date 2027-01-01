@@ -8,7 +8,7 @@
 
 IDI_XIWORLD ICON "XiWorld.ico"
 
-XIRO_BIN       RCDATA "..\\Shared\\Models\\xiro-guardian-v2.bin"   // 1.43.3: the improved Guardian (Shared\\Models\\README.md)
+XIRO_BIN       RCDATA "..\\XiWorld\\Assets\\xiro.bin"   // 1.43.3: the older lifelike XiRo again, with his joints (Xi, Jan 1)
 SWORD_BIN      RCDATA "..\\XiWorld\\Assets\\sword.bin"
 DESTINY_AVATAR_PNG RCDATA "..\\XiWorld\\Assets\\destiny_avatar.png"
 // OpenXR loader (Khronos, Apache 2.0) for the PC headset; written next to the saves and loaded only when "headset on".

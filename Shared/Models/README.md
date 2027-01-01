@@ -30,7 +30,7 @@ Lantern 1.9 uses the same model with its joints for the games' skinned drawing:
 The SKIN chunk maps the 40 bones onto the games' 46 (shoulders move with the upper arms, the neck and
 head with the torso; each finger's third joint is a short tip that moves nothing).
 
-## Guardian, version 2 (Jan 1, 2027: the games' XiRo from XiWorld 1.43.3, Lantern 1.9.1, Redline 0.1.2, Sentinel 0.2.2)
+## Guardian, version 2 (Jan 1, 2027: the XiRo of Lantern 1.9.1, Redline 0.1.2 and Sentinel 0.2.2)
 
 Xi, after playing XiWorld 1.43.2: the in-game Guardian should look like the render, with better graphics, in
 every XiRo game. `XiRo-Guardian-v2.glb` is built closer to the approved render: a big round helmet with a
@@ -39,11 +39,13 @@ tablet with the glowing X, a navy sash with a gold knot and tassels, cloud-trimm
 chunky gauntlets, pointed knee guards, shin guards with cyan lines and heavy boots with gold soles. Pictures:
 `docs/art/guardian-v2/`. Same 40-bone rig and joint positions as version 1.
 
-All four games package the same runtime file, `xiro-guardian-v2.bin` (XiWorld through `XiWorldPC/XiWorld.rc`,
-the others through their `.vcxproj`). It has no SKIN chunk: Xi's call (Jan 1) is that the finger, wrist and
-ankle bending stays with the old XiRo, so the Guardian moves his arms and legs as whole parts. The old files
-are kept as they were: `XiWorld/Assets/xiro.bin` and `Lantern/Assets/xiro-guardian.bin` (version 1 with the
-joints) and `Lantern/Assets/xiro.bin` (the older XiRo).
+XiWorld (Xi, Jan 1): the roaming world keeps the older, lifelike XiRo robot with his bending fingers, wrists and
+ankles (`XiWorld/Assets/xiro.bin`, as in XiWorld 1.43.0 and 1.43.1, restored in 1.43.3). Going into a XiRo game
+from the Gamebar switches to the anime Guardian. Lantern, Redline and Sentinel package `xiro-guardian-v2.bin`
+through their `.vcxproj`. It has no SKIN chunk: Xi's call (Jan 1) is that the finger, wrist and
+ankle bending stays with the old XiRo, so the Guardian moves his arms and legs as whole parts. The other files
+are kept: `Lantern/Assets/xiro-guardian.bin` (Guardian version 1 with the joints) and `Lantern/Assets/xiro.bin`
+(the older XiRo without the joint chunk).
 
     python tools/xiro-character/build_guardian_v2.py OUT_DIR           (pip install bpy pillow)
     python tools/glb_to_xiro_bin.py OUT_DIR/XiRo.glb Shared/Models/xiro-guardian-v2.bin
