@@ -6,7 +6,7 @@ name: Build XiWorld Store package (.msix)
 
 on:
   push:
-    branches: [ "claude/xiworld-store-1.41.4" ]
+    branches: [ "claude/xiworld-store-1.43.2" ]
   workflow_dispatch:
 
 permissions:
