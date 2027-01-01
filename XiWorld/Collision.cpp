@@ -68,9 +68,9 @@ namespace XiWorld
             hi.x = std::max(hi.x, q.x); hi.y = std::max(hi.y, q.y); hi.z = std::max(hi.z, q.z);
         }
         float sx = hi.x - lo.x, sy = hi.y - lo.y, sz = hi.z - lo.z;
-        float big = std::max(sx, std::max(sy, sz)), small = std::min(sx, std::min(sy, sz));
-        if (big < 0.12f) return;                          // fruit, pips, bolts
-        if (small < 0.25f && emissive > 0.3f) return;     // thin glowing lines (a beam while it flashes)
+        float largest = std::max(sx, std::max(sy, sz)), thinnest = std::min(sx, std::min(sy, sz));
+        if (largest < 0.12f) return;                          // fruit, pips, bolts
+        if (thinnest < 0.25f && emissive > 0.3f) return;     // thin glowing lines (a beam while it flashes)
         XMVECTOR det;
         XMMATRIX inv = XMMatrixInverse(&det, world);
         if (std::fabs(XMVectorGetX(det)) < 1e-9f) return;

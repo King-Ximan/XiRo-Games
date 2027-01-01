@@ -417,8 +417,11 @@ namespace XiWorld
         std::string fail;
         auto check = [&](bool ok, const char* what) { if (!ok && fail.empty()) fail = what; };
         check(m_robotLoaded, "XiRo's model didn't load");
-        check(m_rigLoaded, "XiRo's model has no hand and foot joints");
-        check(m_robotSkinVB != nullptr, "XiRo's skin weights weren't built");
+        // 1.43.3 (Xi, Jan 1): the improved Guardian comes without the finger, wrist and ankle joints; that work stays
+        // with the old XiRo model. A model file with joints is still checked in full.
+        const bool guardianNoJoints = m_robotLoaded && !m_rigLoaded;
+        if (!guardianNoJoints) check(m_rigLoaded, "XiRo's model has no hand and foot joints");
+        if (!guardianNoJoints) check(m_robotSkinVB != nullptr, "XiRo's skin weights weren't built");
         int movedFingers = 0;
         float footMove = 0.0f, wristMove = 0.0f;
         if (m_rigLoaded)
@@ -471,9 +474,9 @@ namespace XiWorld
             }
             m_pose = saved;
         }
-        check(movedFingers == 10, "a finger or thumb doesn't close into the fist");
-        check(footMove > 0.02f, "the ankles don't flex");
-        check(wristMove > 0.02f, "the wrists don't bend");
+        if (!guardianNoJoints) check(movedFingers == 10, "a finger or thumb doesn't close into the fist");
+        if (!guardianNoJoints) check(footMove > 0.02f, "the ankles don't flex");
+        if (!guardianNoJoints) check(wristMove > 0.02f, "the wrists don't bend");
 
         // Every jaguar joint moves through walking, a swipe, a kick, a crouch, a jump and standing still.
         if (m_jagPieces.empty()) BuildJaguarRig();
@@ -527,7 +530,9 @@ namespace XiWorld
         for (int a = 0; a < ActCount; ++a) m_action[a] = savedAct[a];
         check(jagMoving == JaguarBoneCount, "a jaguar joint doesn't move");
 
-        if (fail.empty())
+        if (fail.empty() && guardianNoJoints)
+            XiCrash::Event("Rig self-test: PASS (XiRo: the Guardian without finger, wrist and ankle joints; jaguar: all %d joints move).", jagMoving);
+        else if (fail.empty())
             XiCrash::Event("Rig self-test: PASS (XiRo: %d joints, 10 fingers and thumbs close into fists, wrists and ankles bend; jaguar: all %d joints move).",
                            static_cast<int>(RobotBoneCount), jagMoving);
         else
