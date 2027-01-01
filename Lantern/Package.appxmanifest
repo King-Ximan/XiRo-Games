@@ -6,7 +6,7 @@
   IgnorableNamespaces="uap mp">
 
   <!-- Its own package, so it gets its own tile next to XiWorld. Publisher matches the test certificate (CN=XiRo). -->
-  <Identity Name="XiRo.LanternOverVictoria" Publisher="CN=XiRo" Version="1.8.1.0" />
+  <Identity Name="XiRo.LanternOverVictoria" Publisher="CN=XiRo" Version="1.9.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="1197c72e-f3a0-4b45-b232-1644eade0f66" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 

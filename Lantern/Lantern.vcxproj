@@ -108,6 +108,7 @@
     <ClCompile Include="GameLogic.cpp" />
     <ClCompile Include="GameStory.cpp" />
     <ClCompile Include="GameRender.cpp" />
+    <ClCompile Include="GameRig.cpp" />
     <ClCompile Include="GameHud.cpp" />
     <ClCompile Include="GameVoice.cpp" />
     <ClCompile Include="Voice.cpp" />
@@ -123,6 +124,7 @@
     <FxCompile Include="SceneVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
     <FxCompile Include="SceneInstVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
     <FxCompile Include="SceneBendVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
+    <FxCompile Include="SceneSkinVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
     <FxCompile Include="ParticleVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
     <FxCompile Include="RainVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
     <FxCompile Include="PostVS.hlsl"><ShaderType>Vertex</ShaderType></FxCompile>
@@ -154,7 +156,10 @@
       <Link>openxr_loader.dll</Link>
       <DeploymentContent>true</DeploymentContent>
     </None>
-    <None Include="Assets\xiro.bin">
+    <!-- 1.9: the Guardian of Light XiRo (Shared\Models\XiRo.glb) with his hand, finger and foot joints, made by
+         tools\glb_to_xiro_bin.py with skin. Assets\xiro.bin here stays as it was for Sentinel and Redline. -->
+    <None Include="Assets\xiro-guardian.bin">
+      <Link>Assets\xiro.bin</Link>
       <DeploymentContent>true</DeploymentContent>
     </None>
     <None Include="Assets\sword.bin">
