@@ -870,7 +870,7 @@ namespace XiWorld
             bool crossed = rel <= step + 0.12f;
             if (crossed && dist > 0.6f && dist < GuardianRing + 0.4f && m_guardian.hurt <= 0.0f)
             {
-                bool dodged = m_guardian.sweepHigh ? m_crouch > 0.5f : m_playerPos.y > 0.4f;
+                bool dodged = m_guardian.sweepHigh ? m_crouch > 0.5f : HeightAboveGround() > 0.4f;
                 if (!dodged)
                 {
                     ++m_guardian.hitsTaken;

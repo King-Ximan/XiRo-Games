@@ -1736,8 +1736,12 @@ namespace XiWorld
         float speed = (sprint ? SprintSpeed : WalkSpeed) * (1.0f - 0.5f * m_crouch);
         if (m_flying) speed = sprint ? 20.0f : 10.0f;   // thrusters
         m_flyTilt += ((m_flying && !m_grounded ? 0.55f * amount : 0.0f) - m_flyTilt) * std::min(1.0f, 4.0f * dt);
-        m_playerPos.x = std::clamp(m_playerPos.x + mx * speed * dt, -WorldLimit, WorldLimit);
-        m_playerPos.z = std::clamp(m_playerPos.z + mz * speed * dt, -WorldLimit, WorldLimit);
+        {
+            float nx = std::clamp(m_playerPos.x + mx * speed * dt, -WorldLimit, WorldLimit);
+            float nz = std::clamp(m_playerPos.z + mz * speed * dt, -WorldLimit, WorldLimit);
+            if (m_riding) { m_playerPos.x = nx; m_playerPos.z = nz; }
+            else MovePlayerXZ(nx, nz);   // 1.43.3: solid things stop him (Collision.cpp)
+        }
 
         // XiRo turns to face where it walks (third person) or where you look (first person).
         if (m_thirdPerson)
@@ -1763,21 +1767,9 @@ namespace XiWorld
         {
             m_playerPos.y = std::clamp(m_playerPos.y + m_flyLift * 7.0f * dt, 0.0f, 60.0f);
             m_velY = 0.0f;
-            m_grounded = m_playerPos.y <= 0.001f;
         }
-        // Jumping and gravity.
-        else if (!m_grounded && !m_riding)
-        {
-            m_velY -= Gravity * dt;
-            m_playerPos.y += m_velY * dt;
-            if (m_playerPos.y <= 0.0f)
-            {
-                m_playerPos.y = 0.0f;
-                m_velY = 0.0f;
-                m_grounded = true;
-                m_audio.Play(Sound::Land, 0.6f);
-            }
-        }
+        // 1.43.3: standing on hills, steps and whatever he walks onto; jumping, falling and landing (Collision.cpp).
+        SettlePlayer(dt);
 
         // Ninja star throw.
         m_starCooldown = std::max(0.0f, m_starCooldown - dt);
@@ -2249,6 +2241,7 @@ namespace XiWorld
         // Sun shadows first, then the scene into the HDR target (or straight to the screen if
         // the console couldn't make one).
         RenderShadows();
+        m_colArmed = true;   // 1.43.3: the screen's first eye collects the solid shapes (Collision.cpp)
         if (m_xr.Active()) RenderHeadset();   // the headset's eyes first (PC), then the screen
         float clear[4];
         ClearColor(clear);
@@ -2413,6 +2406,18 @@ namespace XiWorld
 
     void Renderer::DrawWorld(float eye)
     {
+        // 1.43.3: once a frame, on the screen (not the headset eyes), whatever is drawn solid becomes
+        // the colliders XiRo walks on and into next frame (Collision.cpp).
+        bool collect = m_colArmed && !m_xrPass;
+        if (collect) { m_colArmed = false; m_colliderBuild.clear(); m_colCapture = true; }
+        DrawWorldScene(eye);
+        if (collect) { m_colCapture = false; m_colliders.swap(m_colliderBuild); }
+    }
+
+    void Renderer::DrawWorldScene(float eye)
+    {
+        auto noCollide = [&](auto&& draw) { bool c = m_colCapture; m_colCapture = false; draw(); m_colCapture = c; };
+        auto drawObject = [&](int i) { if (m_objects[i].held || m_objects[i].kind == ObjectKind::Fruit) noCollide([&] { DrawObject(i); }); else DrawObject(i); };
         if (m_theater.IsOpen()) { DrawTheatre(eye); return; }   // the theatre hall replaces Xi World
 
         // 1.43: a quest's own place replaces the landing world while the quest is played.
@@ -2420,21 +2425,23 @@ namespace XiWorld
 
         ID3D11ShaderResourceView* white = m_whiteTexture.get();
 
-        DrawSky();
+        noCollide([&] { DrawSky(); });
         DrawMesh(m_floorVB.get(), m_floorIB.get(), DXGI_FORMAT_R16_UINT, 0, 6,
                  XMMatrixIdentity(), XMFLOAT3(1, 1, 1), 0.0f, ModeFloor, white);
 
         // Solid objects first, then XiRo, then see-through holograms from far to near.
         for (int i = 0; i < static_cast<int>(m_objects.size()); ++i)
-            if (!m_objects[i].hologram) DrawObject(i);
+            if (!m_objects[i].hologram) drawObject(i);
 
         DrawQuestWorld(false);   // 1.41: emblems, riddle post, package, guardian, clues, kiosk, fishing line
         MpDrawWorld(false);      // 1.42: the XiWorld Theatre and the other players in the room
-        DrawRamps();
-        DrawBike();
-        if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
-        else if (!AnimalBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
-        DrawStars();
+        noCollide([&] {
+            DrawRamps();         // ramps are ground (GroundAt), not walls
+            DrawBike();
+            if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
+            else if (!AnimalBody() && !PictureBody()) DrawFirstPersonLimbs();                          // first person: your own arms and legs when you swing or kick
+            DrawStars();
+        });
 
         std::vector<std::pair<float, int>> holograms;
         XMVECTOR eyeV = XMLoadFloat3(&m_eyePos);
@@ -2449,7 +2456,7 @@ namespace XiWorld
         float blendFactor[4] = { 0, 0, 0, 0 };
         m_context->OMSetBlendState(m_alphaBlend.get(), blendFactor, 0xFFFFFFFF);
         m_context->OMSetDepthStencilState(m_depthReadOnly.get(), 0);
-        for (auto const& h : holograms) DrawObject(h.second);
+        for (auto const& h : holograms) drawObject(h.second);
         DrawQuestWorld(true);    // 1.41: harbour and Star Ferry, pylon, Peak, wreck, lake, bay, drop pad
         MpDrawWorld(true);       // 1.42: the theatre's marquee
         m_context->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
@@ -2573,6 +2580,7 @@ namespace XiWorld
                             ID3D11ShaderResourceView* texture)
     {
         if (!vb || !ib || indexCount == 0) return;
+        if (m_colCapture) CaptureCollider(vb, world, emissive, mode);   // 1.43.3 (Collision.cpp)
 
         SceneConstants c;
         XMStoreFloat4x4(&c.world, XMMatrixTranspose(world));

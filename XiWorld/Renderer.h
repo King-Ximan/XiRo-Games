@@ -701,6 +701,31 @@ namespace XiWorld
         void TakeFruit();
         void DrawSpeechBubble();
 
+        // 1.43.3 (Collision.cpp, Xi Jan 1): XiRo stands on hills and whatever he walks onto, and solid things
+        // no longer pass through him. The world's solid shapes are taken from what was drawn last frame.
+        struct Collider
+        {
+            uint8_t shape = 0;                  // 0 box, 1 sphere (radius 0.5), 2 cylinder (radius 0.5, height 1 along Y)
+            bool terrain = false;               // a wide, low mound on the ground (the Peak, rocks): walked up, never a wall
+            DirectX::XMFLOAT4X4 inv;            // world to unit shape
+            DirectX::XMFLOAT3 lo{ 0, 0, 0 }, hi{ 0, 0, 0 };   // world bounds
+        };
+        void CaptureCollider(ID3D11Buffer* vb, DirectX::FXMMATRIX world, float emissive, float mode);
+        void AddBodyCollider(DirectX::XMFLOAT3 feet, float radius, float height);
+        bool ColumnHit(Collider const& c, float x, float z, float& yBot, float& yTop) const;
+        float SupportAt(float x, float z, float feet, float stepUp) const;    // highest walkable top at (x, z)
+        bool BodyBlocked(float x, float z, float feet, float height, int* hits = nullptr) const;
+        float CeilingAbove(float x, float z, float feet, float head) const;
+        void MovePlayerXZ(float nx, float nz);
+        void SettlePlayer(float dt);
+        float BodyHeight() const;
+        std::vector<Collider> m_colliders, m_colliderBuild;
+        bool  m_colCapture = false;     // DrawMesh adds what it draws to m_colliderBuild
+        bool  m_colArmed = false;       // the next screen DrawWorld collects
+        float m_groundY = 0.0f;         // the ground under XiRo's feet
+        float HeightAboveGround() const { return m_playerPos.y - m_groundY; }
+        void DrawWorldScene(float eye);
+
         // Getting around Xi World (Vehicles.cpp): dirt bike, super jump, flying.
         float GroundAt(float x, float z) const;
         DirectX::XMMATRIX BikeWorld() const;

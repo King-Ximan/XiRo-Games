@@ -122,6 +122,7 @@
     <ClCompile Include="..\XiWorld\Settings.cpp" />
     <ClCompile Include="..\XiWorld\CityBuilder.cpp" />
     <ClCompile Include="..\XiWorld\Vehicles.cpp" />
+    <ClCompile Include="..\XiWorld\Collision.cpp" />
     <ClCompile Include="..\XiWorld\RobotPose.cpp" />
     <ClCompile Include="..\XiWorld\Rig.cpp" />
     <ClCompile Include="..\XiWorld\Graphics.cpp" />

@@ -553,7 +553,7 @@ namespace XiWorld
                 }
                 if (crossed)
                 {
-                    bool dodged = b.high ? m_crouch > 0.5f : m_playerPos.y > 0.4f;
+                    bool dodged = b.high ? m_crouch > 0.5f : HeightAboveGround() > 0.4f;
                     if (dodged) GauntletDodge(); else GauntletHit(b.pos);
                     if (!g.active) return;
                 }
@@ -586,7 +586,7 @@ namespace XiWorld
             if (std::fabs(std::sqrt(dx * dx + dz * dz) - ring.radius) < 0.4f)
             {
                 ring.resolved = true;
-                if (m_playerPos.y > 0.4f) GauntletDodge(); else GauntletHit(ring.centre);
+                if (HeightAboveGround() > 0.4f) GauntletDodge(); else GauntletHit(ring.centre);
                 if (!g.active) return;
             }
         }

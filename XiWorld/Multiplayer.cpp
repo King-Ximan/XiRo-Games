@@ -595,7 +595,7 @@ namespace XiWorld
         if (m_riding) anim = "ride";
         else if (m_flying) anim = "fly";
         else if (m_crouch > 0.5f) anim = "crouch";
-        else if (m_playerPos.y > 0.35f) anim = "jump";
+        else if (!m_grounded && HeightAboveGround() > 0.35f) anim = "jump";
         else if (m_moveAmount > 0.75f) anim = "run";
         else if (m_moveAmount > 0.08f) anim = "walk";
         float moved = std::fabs(m_playerPos.x - m_mpSentPos.x) + std::fabs(m_playerPos.y - m_mpSentPos.y) + std::fabs(m_playerPos.z - m_mpSentPos.z);
@@ -1406,7 +1406,14 @@ namespace XiWorld
     {
         DrawPlazaTheatre(holograms);
         if (holograms || !MpInRoom()) return;
+        // 1.43.3: other players are solid: one body-sized column each, not their moving limbs (Collision.cpp).
+        bool collect = m_colCapture;
+        m_colCapture = false;
         for (auto& [id, p] : m_mpPlayers) DrawMpRemote(p);
+        m_colCapture = collect;
+        if (collect)
+            for (auto& [id, p] : m_mpPlayers)
+                if (p.fade > 0.5f) AddBodyCollider(p.pos, p.avatar == L"jaguar" ? 0.45f : 0.32f, p.avatar == L"jaguar" ? 1.1f : 1.7f);
     }
 
     // ------------------------------------------------------------------ on screen

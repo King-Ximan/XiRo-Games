@@ -110,7 +110,7 @@ namespace XiWorld
         // Step off to the left side.
         float s = std::sin(m_bike.yaw), c = std::cos(m_bike.yaw);
         m_playerPos = XMFLOAT3(m_bike.pos.x - c * 0.9f, GroundAt(m_bike.pos.x - c * 0.9f, m_bike.pos.z - s * 0.9f), m_bike.pos.z - s * 0.9f);
-        m_grounded = m_playerPos.y <= 0.001f;
+        m_grounded = false;   // 1.43.3: lands on whatever is there next frame (Collision.cpp)
         m_velY = 0.0f;
         m_bike.speed = 0.0f;
         m_bike.lean = 0.0f;
@@ -177,13 +177,13 @@ namespace XiWorld
         m_velY = 0.0f;
         if (on)
         {
-            if (m_grounded) m_playerPos.y = std::max(m_playerPos.y, 0.6f);   // lift off
+            if (m_grounded) m_playerPos.y = std::max(m_playerPos.y, m_groundY + 0.6f);   // lift off
             m_grounded = false;
             m_actionLabel = L"Thrusters on";
         }
         else
         {
-            m_grounded = m_playerPos.y <= 0.001f;
+            m_grounded = false;   // 1.43.3: drops onto the ground or whatever is below (Collision.cpp)
             m_actionLabel = L"Thrusters off";
         }
         m_actionLabelTime = 1.0f;

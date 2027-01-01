@@ -237,19 +237,29 @@ namespace XiWorld
         (void)eye;
         m_drawPlace = m_place;
         m_richDraw = true;
+        bool collect = m_colCapture;   // 1.43.3: the place's scenery is solid too (Collision.cpp)
+        m_colCapture = false;
         DrawSky();
+        m_colCapture = collect;
         DrawPlaceScenery(m_place);
 
         // The quest's own layout: everything that stands in the landing world, drawn solid with real materials
         // (the hologram look stays in the landing world).
-        for (int i = 0; i < static_cast<int>(m_objects.size()); ++i) DrawObject(i);
+        for (int i = 0; i < static_cast<int>(m_objects.size()); ++i)
+        {
+            m_colCapture = collect && !m_objects[i].held && m_objects[i].kind != ObjectKind::Fruit;
+            DrawObject(i);
+        }
+        m_colCapture = collect;
         DrawQuestWorld(false);
         DrawQuestWorld(true);
+        m_colCapture = false;
         DrawStars();
         m_richDraw = false;
         if (m_thirdPerson) { DrawRobot(); DrawThrusters(); }
         else if (!AnimalBody() && !PictureBody()) DrawFirstPersonLimbs();
         DrawQuestSparks();
+        m_colCapture = collect;
         m_drawPlace = 0;
         m_drawMat = 0.0f;
     }
