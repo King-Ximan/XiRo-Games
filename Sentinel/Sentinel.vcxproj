@@ -163,7 +163,8 @@
       <DeploymentContent>true</DeploymentContent>
     </None>
     <!-- XiRo and his sword: the same files as Lantern (from Xi's XiRo.glb), not copied. -->
-    <None Include="..\Lantern\Assets\xiro.bin">
+    <!-- Jan 2027: the improved Guardian, version 2, as in every XiRo game. -->
+    <None Include="..\Shared\Models\xiro-guardian-v2.bin">
       <Link>Assets\xiro.bin</Link>
       <DeploymentContent>true</DeploymentContent>
     </None>

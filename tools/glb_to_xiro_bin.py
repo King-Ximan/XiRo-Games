@@ -24,6 +24,7 @@ import numpy as np
 COMP = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 TILE, GRID = 32, 4         # 4 x 4 tiles of 32 x 32 pixels: a 128 x 128 texture (mips stay clean)
+TEX_TILE = 256             # with any textured material (the Guardian v2 cape and tabards): 4 x 4 tiles of 256 px
 
 
 def load_glb(path):
@@ -170,17 +171,36 @@ def main(src, dst, with_skin=False):
     mesh = j['meshes'][mesh_node['mesh']]
 
     mats = j.get('materials', [])
-    tex = np.zeros((GRID * TILE, GRID * TILE, 4), np.uint8)
+    # Jan 2027: a material with a base-colour texture (Guardian v2's embroidered cape and tabards) keeps it,
+    # in a bigger atlas; every other material stays a flat colour tile as before.
+    def mat_image(m):
+        t = m.get('pbrMetallicRoughness', {}).get('baseColorTexture')
+        if not t: return None
+        src = j['textures'][t['index']].get('source')
+        img = j['images'][src]
+        if 'bufferView' not in img: return None
+        bv = j['bufferViews'][img['bufferView']]
+        from PIL import Image
+        import io
+        data = b[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']]
+        return Image.open(io.BytesIO(data)).convert('RGBA')
+    images = {mi: mat_image(m) for mi, m in enumerate(mats[:GRID * GRID])}
+    tile = TEX_TILE if any(v is not None for v in images.values()) else TILE
+    tex = np.zeros((GRID * tile, GRID * tile, 4), np.uint8)
     for mi, m in enumerate(mats[:GRID * GRID]):
+        r, c = divmod(mi, GRID)
+        if images[mi] is not None:
+            im = images[mi].resize((tile, tile))
+            tex[r * tile:(r + 1) * tile, c * tile:(c + 1) * tile] = np.asarray(im)
+            continue
         pbr = m.get('pbrMetallicRoughness', {})
         col = np.array(pbr.get('baseColorFactor', [1, 1, 1, 1])[:3])
         emit = np.array(m.get('emissiveFactor', [0, 0, 0]))
         strength = m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1.0)
         if emit.max() > 0:   # glowing parts: brighter, as the games have no emission channel for XiRo
             col = np.clip(col + emit * min(strength, 2.0) * 0.35, 0, 1)
-        r, c = divmod(mi, GRID)
-        tex[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE, :3] = np.round(to_srgb(col) * 255)
-        tex[r * TILE:(r + 1) * TILE, c * TILE:(c + 1) * TILE, 3] = 255
+        tex[r * tile:(r + 1) * tile, c * tile:(c + 1) * tile, :3] = np.round(to_srgb(col) * 255)
+        tex[r * tile:(r + 1) * tile, c * tile:(c + 1) * tile, 3] = 255
 
     verts, parts = [], [[] for _ in range(5)]
     all_jt, all_wt, all_vp = [], [], []
@@ -194,7 +214,14 @@ def main(src, dst, with_skin=False):
         idx = accessor(j, b, prim['indices'])[:, 0].astype(np.int64).reshape(-1, 3)
         mi = prim.get('material', 0)
         r, c = divmod(mi, GRID)
-        uv = np.tile([(c + 0.5) / GRID, (r + 0.5) / GRID], (len(pos), 1)).astype(np.float32)
+        if images.get(mi) is not None and 'TEXCOORD_0' in at:
+            # the material's own texture, squeezed into its tile (a pixel's margin so mips don't bleed)
+            src_uv = np.clip(accessor(j, b, at['TEXCOORD_0']).astype(np.float32), 0.0, 1.0)
+            inset = 2.0 / tile
+            uv = np.stack([(c + inset + src_uv[:, 0] * (1 - 2 * inset)) / GRID,
+                           (r + inset + src_uv[:, 1] * (1 - 2 * inset)) / GRID], 1).astype(np.float32)
+        else:
+            uv = np.tile([(c + 0.5) / GRID, (r + 0.5) / GRID], (len(pos), 1)).astype(np.float32)
         # which part each vertex belongs to: sum the weights per part
         pw = np.zeros((len(pos), 5), np.float32)
         for k in range(4):

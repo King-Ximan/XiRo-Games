@@ -156,9 +156,9 @@
       <Link>openxr_loader.dll</Link>
       <DeploymentContent>true</DeploymentContent>
     </None>
-    <!-- 1.9: the Guardian of Light XiRo (Shared\Models\XiRo.glb) with his hand, finger and foot joints, made by
-         tools\glb_to_xiro_bin.py with skin. Assets\xiro.bin here stays as it was for Sentinel and Redline. -->
-    <None Include="Assets\xiro-guardian.bin">
+    <!-- 1.9.1 (Xi, Jan 1 2027): the improved Guardian, version 2 (Shared\Models\XiRo-Guardian-v2.glb), without the
+         finger, wrist and ankle joints (that work stays with the old XiRo: Assets\xiro-guardian.bin is kept). -->
+    <None Include="..\Shared\Models\xiro-guardian-v2.bin">
       <Link>Assets\xiro.bin</Link>
       <DeploymentContent>true</DeploymentContent>
     </None>

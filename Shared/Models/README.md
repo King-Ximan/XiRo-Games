@@ -29,3 +29,24 @@ Lantern 1.9 uses the same model with its joints for the games' skinned drawing:
 
 The SKIN chunk maps the 40 bones onto the games' 46 (shoulders move with the upper arms, the neck and
 head with the torso; each finger's third joint is a short tip that moves nothing).
+
+## Guardian, version 2 (Jan 1, 2027: the games' XiRo from XiWorld 1.43.3, Lantern 1.9.1, Redline 0.1.2, Sentinel 0.2.2)
+
+Xi, after playing XiWorld 1.43.2: the in-game Guardian should look like the render, with better graphics, in
+every XiRo game. `XiRo-Guardian-v2.glb` is built closer to the approved render: a big round helmet with a
+wrap-around cyan visor and headphone ear rings, a scarf and a long cape with gold cloud embroidery, the chest
+tablet with the glowing X, a navy sash with a gold knot and tassels, cloud-trimmed tabards, rounded pauldrons,
+chunky gauntlets, pointed knee guards, shin guards with cyan lines and heavy boots with gold soles. Pictures:
+`docs/art/guardian-v2/`. Same 40-bone rig and joint positions as version 1.
+
+All four games package the same runtime file, `xiro-guardian-v2.bin` (XiWorld through `XiWorldPC/XiWorld.rc`,
+the others through their `.vcxproj`). It has no SKIN chunk: Xi's call (Jan 1) is that the finger, wrist and
+ankle bending stays with the old XiRo, so the Guardian moves his arms and legs as whole parts. The old files
+are kept as they were: `XiWorld/Assets/xiro.bin` and `Lantern/Assets/xiro-guardian.bin` (version 1 with the
+joints) and `Lantern/Assets/xiro.bin` (the older XiRo).
+
+    python tools/xiro-character/build_guardian_v2.py OUT_DIR           (pip install bpy pillow)
+    python tools/glb_to_xiro_bin.py OUT_DIR/XiRo.glb Shared/Models/xiro-guardian-v2.bin
+
+The converter now keeps a material's base-colour texture (the embroidered cape and tabards) in a 1024 x 1024
+atlas; plain materials stay flat colours. The lantern mesh is left out of the runtime file, as before.
